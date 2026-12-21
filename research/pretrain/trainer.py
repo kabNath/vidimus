@@ -245,9 +245,23 @@ def evaluate(model, stream: TokenStream, device: torch.device, batches: int,
 
 
 def _loss(model, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
-    logits = model(x)
+    """Cross-entropy for either model convention.
+
+    The benchmark's TinyGPT.forward takes one sequence and returns the loss
+    itself, computing the shift internally; a plain LM returns logits. Calling
+    the wrong one does not fail loudly -- a scalar reshaped as logits raises
+    somewhere unrelated -- so the convention is chosen explicitly here, by
+    preferring an explicit `.logits` method when the model offers one.
+    """
+    get_logits = getattr(model, "logits", None)
+    logits = get_logits(x) if callable(get_logits) else model(x)
     if isinstance(logits, tuple):
         logits = logits[0]
+    if logits.dim() < 2:
+        raise TypeError(
+            f"the model returned a {logits.dim()}-dimensional tensor where "
+            f"logits were expected. A model whose forward() returns the loss "
+            f"must expose a .logits(x) method for this trainer to use.")
     return F.cross_entropy(logits.reshape(-1, logits.size(-1)), y.reshape(-1))
 
 

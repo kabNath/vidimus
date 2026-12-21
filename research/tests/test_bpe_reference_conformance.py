@@ -109,7 +109,12 @@ def _to_hf(tok: BPETokenizer):
              for i in range(256 + len(tok.merges))}
     merges = [(_token_string(tok, a), _token_string(tok, b))
               for a, b in tok.merges]
-    return Tokenizer(models.BPE(vocab=vocab, merges=merges)).compile()
+    tok_obj = Tokenizer(models.BPE(vocab=vocab, merges=merges))
+    # tokenizers 1.x separates construction from use: `Tokenizer` is the
+    # definition and `.compile()` returns the object that encodes. 0.21.x
+    # encodes directly. Support both, so the cross-check does not silently
+    # vanish when the pinned version moves.
+    return tok_obj.compile() if hasattr(tok_obj, "compile") else tok_obj
 
 
 @pytest.fixture(scope="module")
