@@ -18,7 +18,9 @@ def test_versions_are_aligned() -> None:
     # [Unreleased] section above the newest release. Skip that heading and compare
     # against the newest *released* version, which is what this test is about.
     changelog = re.search(
-        r"^## \[(?!Unreleased\])([^\]]+)\]", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.M
+        r"^## \[(?!Unreleased\])([^\]]+)\]",
+        (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"),
+        re.M,
     )
     badge = re.search(
         r"badge/version-([0-9A-Za-z.]+)-", (ROOT / "README.md").read_text(encoding="utf-8")
