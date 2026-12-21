@@ -13,7 +13,7 @@ demonstrates the pattern symbolically so the example is useful even without
 the heavy dependency.
 
 Setup:
-    pip install vidimus langchain langchain-openai
+    pip install vidimus-audit langchain langchain-openai
     export OPENAI_API_KEY=...
 
 Run:

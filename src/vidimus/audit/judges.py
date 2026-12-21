@@ -16,9 +16,9 @@ Each one is independently optional: the corresponding SDK is imported lazily
 inside the constructor, so the core ``vidimus`` install does not require
 ``openai``, ``anthropic``, or any LLM SDK. Install the relevant extra:
 
-    pip install vidimus[openai]      # adds the openai SDK
-    pip install vidimus[anthropic]   # adds the anthropic SDK
-    pip install vidimus[all]         # everything
+    pip install vidimus-audit[openai]      # adds the openai SDK
+    pip install vidimus-audit[anthropic]   # adds the anthropic SDK
+    pip install vidimus-audit[all]         # everything
 """
 
 from __future__ import annotations
@@ -165,7 +165,7 @@ def _format_trace_for_judge(trace: Trace) -> tuple[str, str]:
 class OpenAIJudge(Judge):
     """LLM-as-judge backed by the OpenAI Chat Completions API.
 
-    Requires ``pip install vidimus[openai]``.
+    Requires ``pip install vidimus-audit[openai]``.
 
     Args:
         model: Any OpenAI chat model (default ``gpt-4o-mini``).
@@ -186,7 +186,7 @@ class OpenAIJudge(Judge):
         except ImportError as exc:
             raise ImportError(
                 "OpenAIJudge requires the 'openai' package. "
-                "Install with: pip install vidimus[openai]"
+                "Install with: pip install vidimus-audit[openai]"
             ) from exc
 
         self.name = f"openai:{model}"
@@ -238,7 +238,7 @@ class OpenAIJudge(Judge):
 class AnthropicJudge(Judge):
     """LLM-as-judge backed by the Anthropic Messages API (Claude).
 
-    Requires ``pip install vidimus[anthropic]``.
+    Requires ``pip install vidimus-audit[anthropic]``.
     """
 
     def __init__(
@@ -253,7 +253,7 @@ class AnthropicJudge(Judge):
         except ImportError as exc:
             raise ImportError(
                 "AnthropicJudge requires the 'anthropic' package. "
-                "Install with: pip install vidimus[anthropic]"
+                "Install with: pip install vidimus-audit[anthropic]"
             ) from exc
 
         self.name = f"anthropic:{model}"

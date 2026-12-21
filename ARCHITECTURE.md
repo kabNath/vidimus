@@ -10,7 +10,7 @@ This document specifies the technical design of Module A. It is intentionally ex
 
 1. **Verifiability without trust.** Any third party must be able to verify a Vidimus attestation offline, given only the attestation file and a public key.
 2. **Drop-in.** The user should not have to migrate off Opik, Langfuse, or any existing tool. Vidimus consumes OpenTelemetry spans and emits signed artifacts.
-3. **Single binary, no exotic infra.** Default install is `pip install vidimus`. Storage is DuckDB locally; ClickHouse only as an opt-in scale tier.
+3. **Single binary, no exotic infra.** Default install is `pip install vidimus-audit`. Storage is DuckDB locally; ClickHouse only as an opt-in scale tier.
 4. **Honest uncertainty.** Every published metric carries a confidence interval and a multi-judge agreement statistic. Point estimates without calibration are considered a bug.
 5. **Open primitives only.** Ed25519 signatures, SHA-256 Merkle trees, RFC 8785 canonical JSON. No proprietary crypto, no unaudited curves.
 

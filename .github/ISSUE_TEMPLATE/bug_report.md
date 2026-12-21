@@ -31,7 +31,7 @@ What actually happened. Paste exact error messages and tracebacks.
 - Vidimus version: `vidimus version`
 - Python version: `python --version`
 - OS: (Ubuntu 24.04 / macOS 14 / Windows 11 / ...)
-- Install method: (`pip install vidimus` / `pip install -e .` / ...)
+- Install method: (`pip install vidimus-audit` / `pip install -e .` / ...)
 
 ## Additional context
 

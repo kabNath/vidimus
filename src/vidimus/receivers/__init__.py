@@ -8,7 +8,7 @@ OpenLLMetry, Opik, Langfuse OTel exporter, raw OTel SDK) can point at the
 receiver and have its traces ingested into Vidimus in parallel with whatever
 observability backend it normally sends to.
 
-Requires the optional dependency: ``pip install vidimus[otel]``.
+Requires the optional dependency: ``pip install vidimus-audit[otel]``.
 """
 
 try:
