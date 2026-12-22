@@ -355,9 +355,22 @@ def cmd_b4(args) -> int:
                                           seed=args.seed)
     log(f"stratified scoring sample: {strat['sampled']}")
     log(f"  population shares {strat['population_shares']}")
-    majority = majority_baseline(scored_val)
-    log(f"majority-class baseline on the SAME {len(scored_val)} items: "
-        f"{majority['_overall']}")
+    # WHICH LABELS SET THE RULE. The modal target used to be read from
+    # scored_val -- the very items the models are scored on -- which made the
+    # 79.5% figure an oracle that had seen the evaluation labels. The rule now
+    # comes from the training split and is MEASURED on the same scored_val
+    # items, so the comparison stays commensurable without the hindsight.
+    from research.adapt.phases import baseline_pair
+    baselines = baseline_pair(scored_val, train_ex)
+    majority = baselines["honest_fitted_on_train"]
+    log(f"majority baseline on the SAME {len(scored_val)} items, rule fitted "
+        f"on {len(train_ex)} training examples: {majority['_overall']}")
+    log(f"  oracle variant (rule from the eval labels) would be "
+        f"{baselines['oracle_on_eval_labels']['_overall']['accuracy']:.4f}; "
+        f"hindsight gap {baselines['hindsight_gap']:+.4f}")
+    if baselines["honest_fitted_on_train"]["_overall"]["tasks_without_a_rule"]:
+        log(f"  WARNING: families absent from train have no rule: "
+            f"{majority['_overall']['tasks_without_a_rule']}")
     if majority["_overall"]["accuracy"] > 0.9:
         log(f"  WARNING: the baseline is {majority['_overall']['accuracy']:.1%}. "
             f"A sample this close to single-class cannot separate a model "
@@ -385,11 +398,14 @@ def cmd_b4(args) -> int:
             _sft_train(pm, tok, ex * max(1, steps // max(1, len(ex))), dev,
                        pp, lr=1e-3, epochs=1, batch_size=2)
 
-        def _score(ex):
+        def _score_full(ex):
             return score_model(
                 lambda e: greedy_answer(pm, tok, dev, e.prompt,
                                         context=pp.block_size),
-                ex)["_overall"]["accuracy"]
+                ex)
+
+        def _score(ex):
+            return _score_full(ex)["_overall"]["accuracy"]
 
         mc = check_memorise_then_score(_train, _score, probe,
                                        steps=args.memorisation_steps,
@@ -459,6 +475,10 @@ def cmd_b4(args) -> int:
             log(f"  val after : {after['_overall']}")
             arms[name] = {"config": info, "val_before": before,
                           "val_after": after,
+                          # Kept so later arms can be compared pairwise on the
+                          # same items; dropped from val_after's copy to keep
+                          # the receipt readable.
+                          "val_predictions": after.get("_per_item", []),
                           "improved": beats(after, before),
                           "vs_majority": beats(after, majority),
                           "cost": meter.report()}
@@ -481,12 +501,32 @@ def cmd_b4(args) -> int:
         if a in arms and b in arms:
             isolation[method] = beats(arms[a]["val_after"], arms[b]["val_after"])
 
+    # Paired analysis across arms. Marginal intervals at n=200 separate no
+    # pair among six variants; McNemar on the same items is far more
+    # sensitive, and Holm keeps fifteen tests from manufacturing a winner.
+    paired = None
+    preds = {name: a.get("val_predictions") for name, a in arms.items()}
+    if all(isinstance(v, list) and v for v in preds.values()) and len(preds) > 1:
+        from research.adapt.phases import paired_comparison
+        try:
+            paired = paired_comparison(preds)
+            log(f"paired: {paired['summary']}")
+        except ValueError as e:
+            paired = {"unavailable": str(e)}
+    else:
+        paired = {"unavailable": "per-item predictions were not recorded for "
+                                 "every arm; only marginal intervals are "
+                                 "available, which separate far less"}
+
     res = PhaseResult(
         phase="b4",
         status="completed" if gate_maj.passed else "blocked",
         gates=[gate_seal, gate_maj],
-        metrics={"majority_baseline": majority, "arms": arms,
+        metrics={"majority_baseline": majority,
+                 "baselines": baselines,
+                 "arms": arms,
                  "best_arm": best_name,
+                 "paired_comparison": paired,
                  "b3_isolation": isolation},
         cost={"total_seconds": round(sum(a["cost"]["seconds"]
                                          for a in arms.values()), 2)},
@@ -494,7 +534,14 @@ def cmd_b4(args) -> int:
                "split was sealed before training and is scored once, after "
                "the chosen model is frozen.",
                "QLoRA at this scale saves memory that was not scarce; see "
-               "research/adapt/lora.py."])
+               "research/adapt/lora.py.",
+               "The majority baseline's rule is fitted on the TRAIN split and "
+               "measured on the scoring sample. The oracle variant, fitted on "
+               "the evaluation labels themselves, is recorded alongside it "
+               "for comparison but is not used for gating.",
+               "Arm ordering is read from the paired comparison, not from the "
+               "accuracy column: at this sample size marginal intervals "
+               "separate no pair."])
     (out / "b4.json").write_text(json.dumps(res.to_dict(), indent=2))
     log(f"b4 {res.status}: {gate_maj.detail}")
     return 0 if gate_maj.passed else 3
