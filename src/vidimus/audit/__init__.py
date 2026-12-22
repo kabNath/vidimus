@@ -12,9 +12,18 @@ from vidimus.audit.schemas import (
     Span,
     Trace,
 )
+from vidimus.audit.trust import (KeyStatus, TrustedKey, TrustedKeysError,
+                                 key_id_of, key_status_at, load_trusted_keys,
+                                 parse_time, verify_signed_object)
 
 __all__ = [
     "Attestation",
+    "KeyStatus",
+    "TrustedKey",
+    "TrustedKeysError",
+    "key_status_at",
+    "load_trusted_keys",
+    "verify_signed_object",
     "CalibratedMetric",
     "OnchainAnchor",
     "Span",
