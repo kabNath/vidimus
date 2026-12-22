@@ -520,11 +520,44 @@ def cmd_attest(args) -> int:
     return 0
 
 
+ORDER = ["prepare", "b3", "b4", "b5", "attest"]
+
+
+def _preserved(out: Path, stage: str) -> bool:
+    """Does this stage already have a receipt that must not be overwritten?"""
+    return (Path(out) / f"{stage}.json").exists()
+
+
 def cmd_all(args) -> int:
     from research.adapt.phases import Budget
     budget = Budget(args.max_hours, WORK / "STOP")
-    steps = [("prepare", cmd_prepare), ("b3", cmd_b3), ("b4", cmd_b4),
-             ("b5", cmd_b5), ("attest", cmd_attest)]
+    table = {"prepare": cmd_prepare, "b3": cmd_b3, "b4": cmd_b4,
+             "b5": cmd_b5, "attest": cmd_attest}
+    start = getattr(args, "from_stage", None) or "prepare"
+    if start not in ORDER:
+        die(f"--from must be one of {ORDER}")
+    skipped = ORDER[: ORDER.index(start)]
+    steps = [(n, table[n]) for n in ORDER[ORDER.index(start):]]
+
+    out = Path(args.out)
+    for name in skipped:
+        if _preserved(out, name):
+            log(f"skipping {name}: existing receipt kept at {out/f'{name}.json'}")
+        else:
+            log(f"skipping {name}: NO receipt in {out}. Later stages that "
+                f"need it will say so rather than silently proceeding "
+                f"without it.")
+    # Resuming at b4 needs prepare's outputs; b3's are optional (the
+    # without_cpt arm runs regardless, and that arm is the isolation
+    # baseline, so a missing B3 degrades the comparison without blocking it).
+    if start in ("b4", "b5") and not (out / "tasks_train.jsonl").exists():
+        die(f"cannot resume at {start}: {out}/tasks_train.jsonl is missing, "
+            f"so the splits this stage must score against do not exist. "
+            f"Run prepare first, or point --out at the run that has them.")
+    if start == "b4" and not (out / "b3" / "checkpoint.pt").exists():
+        log("note: no B3 checkpoint; only the without_cpt arm will run, so "
+            "B3's contribution cannot be isolated in this resume")
+
     for name, fn in steps:
         stop, why = budget.should_stop()
         if stop:
@@ -568,6 +601,9 @@ def main() -> int:
     ap.add_argument("--train-items", type=int, default=2000)
     ap.add_argument("--score-items", type=int, default=200)
     ap.add_argument("--min-reward-rate", type=float, default=0.05)
+    ap.add_argument("--from", dest="from_stage", choices=ORDER, default=None,
+                    help="resume at this stage, keeping every earlier "
+                         "receipt and artefact untouched")
     args = ap.parse_args()
     Path(args.out).mkdir(parents=True, exist_ok=True)
     return {"prepare": cmd_prepare, "b3": cmd_b3, "b4": cmd_b4, "b5": cmd_b5,

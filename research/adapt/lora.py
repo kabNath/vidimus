@@ -53,8 +53,20 @@ class LoRALinear(nn.Module):
             p.requires_grad_(False)
         self.r, self.alpha = r, alpha
         self.scaling = alpha / r
-        self.lora_A = nn.Parameter(torch.zeros(r, base.in_features))
-        self.lora_B = nn.Parameter(torch.zeros(base.out_features, r))
+        # On the base's device and dtype. Creating these on CPU and grafting
+        # them into a model already moved to CUDA is the same device mismatch
+        # as in equivalent_to, one layer down, and it fires on the first
+        # forward pass rather than at construction.
+        ref = next(base.parameters(), None)
+        if ref is None:
+            ref = next(base.buffers(), None)
+        dev = ref.device if ref is not None else torch.device("cpu")
+        dt = ref.dtype if (ref is not None and ref.is_floating_point()) \
+            else torch.float32
+        self.lora_A = nn.Parameter(torch.zeros(r, base.in_features,
+                                               device=dev, dtype=dt))
+        self.lora_B = nn.Parameter(torch.zeros(base.out_features, r,
+                                               device=dev, dtype=dt))
         # A random, B zero: the adapter starts as an exact no-op, so the
         # model at step 0 is the base model and any change is attributable.
         nn.init.kaiming_uniform_(self.lora_A, a=math.sqrt(5))
@@ -78,16 +90,19 @@ class NF4Linear(nn.Module):
         flat = w.reshape(-1)
         pad = (-flat.numel()) % block
         if pad:
-            flat = torch.cat([flat, torch.zeros(pad)])
+            # Same device as the weight: torch.zeros defaults to CPU, and
+            # concatenating a CPU tensor onto a CUDA one raises.
+            flat = torch.cat([flat, torch.zeros(pad, device=flat.device)])
         blocks = flat.reshape(-1, block)
         scale = blocks.abs().amax(dim=1, keepdim=True).clamp_min(1e-12)
         idx = (blocks / scale).unsqueeze(-1).sub(
-            NF4_LEVELS.view(1, 1, -1)).abs().argmin(-1).to(torch.uint8)
+            NF4_LEVELS.to(blocks.device).view(1, 1, -1)
+        ).abs().argmin(-1).to(torch.uint8)
         # Two 4-bit codes per byte: the storage saving is real, not notional.
         packed = (idx[:, 0::2] << 4) | idx[:, 1::2]
         self.register_buffer("packed", packed)
         self.register_buffer("scale", scale)
-        self.register_buffer("levels", NF4_LEVELS.clone())
+        self.register_buffer("levels", NF4_LEVELS.to(w.device).clone())
         self.numel = w.numel()
         self.bias = None
         if base.bias is not None:
@@ -259,16 +274,51 @@ def make_attention_adaptable(model) -> dict:
     return {"attention_modules_replaced": len(replaced), "names": replaced}
 
 
+def _model_device(model) -> torch.device:
+    """The device the model's parameters are on, buffers as a fallback.
+
+    A quantised model may have no floating parameters left on the device --
+    NF4Linear keeps its packed weights as buffers -- so parameters alone is
+    not a reliable probe.
+    """
+    for p in model.parameters():
+        return p.device
+    for b in model.buffers():
+        return b.device
+    return torch.device("cpu")
+
+
 def equivalent_to(model_a, model_b, *, vocab: int, context: int,
                   atol: float = 1e-5, seed: int = 0) -> dict:
-    """Do two models produce the same logits on the same tokens?"""
-    g = torch.Generator().manual_seed(seed)
+    """Do two models produce the same logits on the same tokens?
+
+    Inputs are built on CPU under a CPU generator and then moved to the
+    model's device. Generating on the device would make the probe tokens
+    depend on which device ran it, so the same call would compare different
+    sequences on CPU and on CUDA; building them once and moving keeps the
+    comparison identical everywhere.
+
+    The device is read from the model rather than assumed. The first version
+    left the tokens on CPU while the caller had already moved the models to
+    CUDA, which raised a device mismatch the moment this ran on the GPU --
+    invisible in CPU testing, and it reached the server.
+    """
+    dev_a, dev_b = _model_device(model_a), _model_device(model_b)
+    if dev_a != dev_b:
+        raise ValueError(
+            f"the two models are on different devices ({dev_a} and {dev_b}). "
+            f"Comparing them would move tensors implicitly and could hide a "
+            f"real difference behind a transfer; put both on one device "
+            f"first.")
+    g = torch.Generator().manual_seed(seed)           # CPU generator, always
     worst = 0.0
-    for length in (context, max(2, context // 4), 8):
-        x = torch.randint(0, vocab, (2, length), generator=g)
+    lengths = sorted({context, max(2, context // 4), 8})
+    for length in lengths:
+        x = torch.randint(0, vocab, (2, length), generator=g).to(dev_a)
         with torch.no_grad():
             a = model_a.logits(x).float()
             b = model_b.logits(x).float()
         worst = max(worst, float((a - b).abs().max()))
     return {"max_abs_logit_diff": worst, "tolerance": atol,
-            "equivalent": worst <= atol}
+            "equivalent": worst <= atol, "device": str(dev_a),
+            "lengths": lengths}

@@ -23,6 +23,9 @@
 #   bash research/launch/run_adaptation_pipeline.sh --status
 #   touch $AIB_WORK/STOP      stop cleanly between phases
 #   bash research/launch/run_adaptation_pipeline.sh --resume
+#   bash research/launch/run_adaptation_pipeline.sh --resume-from b4
+#       continues in the newest run directory at B4, without re-running B3
+#       and without touching any existing receipt or checkpoint
 #
 # Environment:
 #   AIB_BASE_RUN   pretraining run dir (default: the newest)
@@ -49,6 +52,17 @@ BASE_RUN="${BASE_RUN%/}"
 case "$VENV" in *[Bb]oussole*) echo "FATAL: Boussole path." >&2; exit 1 ;; esac
 
 OUT="${AIB_ADAPT_OUT:-$WORK/adapt/$(date -u +%Y%m%dT%H%M%SZ)}"
+FROM=""
+# --resume-from <stage> continues in the newest run directory from that
+# stage, keeping every earlier receipt and artefact exactly as it is.
+if [ "${1:-}" = "--resume-from" ]; then
+    FROM="${2:?usage: --resume-from prepare|b3|b4|b5|attest}"
+    OUT="$(ls -1d "$WORK"/adapt/2*/ 2>/dev/null | sort | tail -1)"; OUT="${OUT%/}"
+    [ -n "$OUT" ] || { echo "FATAL: no run to resume." >&2; exit 1; }
+    rm -f "$WORK/STOP"
+    shift 2 || true
+    set -- "--resumed" "$@"
+fi
 if [ "${1:-}" = "--resume" ]; then
     OUT="$(ls -1d "$WORK"/adapt/2*/ 2>/dev/null | sort | tail -1)"; OUT="${OUT%/}"
     [ -n "$OUT" ] || { echo "FATAL: nothing to resume." >&2; exit 1; }
@@ -77,6 +91,7 @@ if [ "${AIB_DETACHED:-}" != "1" ]; then
     echo "Log:      $LOG"
     echo "Status:   bash $0 --status      Stop: touch $WORK/STOP"
     AIB_DETACHED=1 AIB_ADAPT_OUT="$OUT" AIB_BASE_RUN="$BASE_RUN" \
+        AIB_FROM="$FROM" \
         setsid nohup bash "$0" "$@" >>"$LOG" 2>&1 < /dev/null &
     disown || true
     sleep 2
@@ -100,9 +115,11 @@ export PYTHONPATH="$REPO" AIB_WORK="$WORK" PYTHONUNBUFFERED=1
 export CUBLAS_WORKSPACE_CONFIG=:4096:8
 mkdir -p "$OUT"
 
+EXTRA=()
+[ -n "${AIB_FROM:-}" ] && EXTRA+=(--from "$AIB_FROM")
 "$VENV/bin/python" -m research.adapt.pipeline all \
     --base-run "$BASE_RUN" --out "$OUT" --data-dir "$WORK/data" \
-    --max-hours "$MAX_HOURS" "${@:2}"
+    --max-hours "$MAX_HOURS" "${EXTRA[@]}" "${@:2}"
 
 echo
 echo "=== finished $(date -u +%FT%TZ) ==="
