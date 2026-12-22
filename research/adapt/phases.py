@@ -1,0 +1,293 @@
+"""B3, B4, B5 as gated phases.
+
+The gate that matters most
+--------------------------
+A 98.3M-parameter model trained at 4.96 tokens per parameter on Wikipedia is
+very unlikely to follow instructions. Instruction following is not a small
+effect at this scale; models that do it are one to two orders of magnitude
+larger and fully trained. So B4 is run, honestly, and its gate asks the
+question that decides whether B5 means anything: **does the fine-tuned model
+beat the trivial baseline of always answering the majority class?**
+
+If it does not, DPO and RLVR cannot be interpreted. DPO optimises a preference
+between two sampled answers; if both are noise, the preference is noise.
+RLVR's reward is a verifier; if the model almost never satisfies it, the
+gradient is almost always zero and what little signal exists is dominated by
+whichever degenerate string happens to score. Running them anyway would burn
+GPU hours and produce numbers that look like results.
+
+So the gate blocks, keeps everything measured, and says why. That is the
+requested behaviour -- "conserver les résultats et bloquer les étapes
+dépendantes" -- applied to the phase most likely to need it.
+
+Baselines every phase is measured against
+------------------------------------------
+- **majority class**: always answer the most frequent target. A fine-tuned
+  model below this has learned nothing usable.
+- **base model, no adaptation**: the pretrained checkpoint, measured on the
+  same test items with the same decoder.
+- **SFT without B3**: the isolation arm. Without it, any B4 gain could be
+  B3's and nobody could tell.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import time
+from collections import Counter
+from dataclasses import dataclass, field, asdict
+from pathlib import Path
+from typing import Any, Callable
+
+from research.adapt.data import Example, verify_answer
+
+
+# ---------------------------------------------------------------------------
+@dataclass
+class GateResult:
+    name: str
+    passed: bool
+    detail: str
+    measured: dict = field(default_factory=dict)
+    blocks: list[str] = field(default_factory=list)
+
+
+@dataclass
+class PhaseResult:
+    phase: str
+    status: str                       # completed | blocked | failed
+    gates: list[GateResult] = field(default_factory=list)
+    metrics: dict = field(default_factory=dict)
+    cost: dict = field(default_factory=dict)
+    artefacts: dict = field(default_factory=dict)
+    notes: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d["gates"] = [asdict(g) for g in self.gates]
+        return d
+
+
+# ---------------------------------------------------------------------------
+def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """A proportion from n trials needs an interval, not a point."""
+    if n == 0:
+        return (0.0, 1.0)
+    p = k / n
+    centre = (p + z*z/(2*n)) / (1 + z*z/n)
+    half = z * math.sqrt(p*(1-p)/n + z*z/(4*n*n)) / (1 + z*z/n)
+    return (max(0.0, centre - half), min(1.0, centre + half))
+
+
+def majority_baseline(examples: list[Example]) -> dict:
+    """Accuracy of always answering the most frequent target, per task."""
+    out = {}
+    for task in sorted({e.task for e in examples}):
+        items = [e for e in examples if e.task == task]
+        counts = Counter(e.target for e in items)
+        top, k = counts.most_common(1)[0]
+        lo, hi = wilson(k, len(items))
+        out[task] = {"n": len(items), "majority_target": top,
+                     "accuracy": round(k / len(items), 4),
+                     "ci95": [round(lo, 4), round(hi, 4)]}
+    n = len(examples)
+    k = sum(v["accuracy"] * v["n"] for v in out.values())
+    lo, hi = wilson(int(k), n)
+    out["_overall"] = {"n": n, "accuracy": round(k / max(1, n), 4),
+                       "ci95": [round(lo, 4), round(hi, 4)]}
+    return out
+
+
+def score_model(answer_fn: Callable[[Example], str],
+                examples: list[Example]) -> dict:
+    """Run the verifier over a split. Never called on test before a freeze."""
+    per_task: dict[str, list[bool]] = {}
+    for ex in examples:
+        ok = verify_answer(ex, answer_fn(ex))
+        per_task.setdefault(ex.task, []).append(ok)
+    out = {}
+    total_ok = total = 0
+    for task, results in sorted(per_task.items()):
+        k, n = sum(results), len(results)
+        lo, hi = wilson(k, n)
+        out[task] = {"n": n, "correct": k, "accuracy": round(k / n, 4),
+                     "ci95": [round(lo, 4), round(hi, 4)]}
+        total_ok += k
+        total += n
+    lo, hi = wilson(total_ok, total)
+    out["_overall"] = {"n": total, "correct": total_ok,
+                       "accuracy": round(total_ok / max(1, total), 4),
+                       "ci95": [round(lo, 4), round(hi, 4)]}
+    return out
+
+
+def beats(a: dict, b: dict) -> dict:
+    """Does a beat b with non-overlapping 95% intervals?
+
+    Overlapping intervals are not a tie and not a difference: they mean this
+    sample cannot separate them. Reported as such rather than resolved by the
+    point estimates.
+    """
+    ao, bo = a["_overall"], b["_overall"]
+    separated = ao["ci95"][0] > bo["ci95"][1]
+    worse = ao["ci95"][1] < bo["ci95"][0]
+    return {
+        "a_accuracy": ao["accuracy"], "a_ci95": ao["ci95"],
+        "b_accuracy": bo["accuracy"], "b_ci95": bo["ci95"],
+        "a_better": separated, "a_worse": worse,
+        "indistinguishable": not separated and not worse,
+        "reading": ("a is better: intervals do not overlap" if separated else
+                    "a is worse: intervals do not overlap" if worse else
+                    "intervals overlap: this sample cannot separate them"),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Gates
+# ---------------------------------------------------------------------------
+def gate_b3_no_catastrophic_forgetting(general_before: float,
+                                       general_after: float,
+                                       *, max_relative_loss: float = 0.05
+                                       ) -> GateResult:
+    """Continued pretraining must not wreck the general ability it started with."""
+    rel = (general_after - general_before) / max(1e-9, general_before)
+    ok = rel <= max_relative_loss
+    return GateResult(
+        name="b3_no_catastrophic_forgetting",
+        passed=ok,
+        detail=(f"general-domain loss moved {general_before:.4f} -> "
+                f"{general_after:.4f} ({rel:+.2%}); budget {max_relative_loss:+.0%}"
+                + ("" if ok else ". Continued pretraining degraded the general "
+                   "ability more than allowed; the replay mixture is too thin "
+                   "or the learning rate too high.")),
+        measured={"general_loss_before": general_before,
+                  "general_loss_after": general_after,
+                  "relative_change": round(rel, 6)},
+        blocks=[] if ok else ["b4_with_cpt"])
+
+
+def gate_b4_beats_majority(model_score: dict, majority: dict) -> GateResult:
+    """The question that decides whether B5 can mean anything."""
+    cmp = beats(model_score, majority)
+    ok = cmp["a_better"]
+    detail = (f"fine-tuned {cmp['a_accuracy']:.3f} {cmp['a_ci95']} vs "
+              f"majority-class {cmp['b_accuracy']:.3f} {cmp['b_ci95']}: "
+              f"{cmp['reading']}")
+    if not ok:
+        detail += (". DPO and RLVR are blocked. DPO optimises a preference "
+                   "between two sampled answers and RLVR rewards a verifier "
+                   "the model must sometimes satisfy; neither is "
+                   "interpretable from a model at or below the trivial "
+                   "baseline. This is the expected outcome for a 98M model "
+                   "trained at 4.96 tokens per parameter, and it is a "
+                   "result, not a failure of the pipeline.")
+    return GateResult(name="b4_beats_majority_baseline", passed=ok,
+                      detail=detail, measured=cmp,
+                      blocks=[] if ok else ["b5_dpo", "b5_rlvr"])
+
+
+def gate_b5_reward_is_reachable(verifier_hit_rate: float, *,
+                                minimum: float = 0.05) -> GateResult:
+    """RLVR needs the reward to fire sometimes, or the gradient is zero."""
+    ok = verifier_hit_rate >= minimum
+    return GateResult(
+        name="b5_reward_reachable", passed=ok,
+        detail=(f"the verifier accepts {verifier_hit_rate:.1%} of sampled "
+                f"answers; minimum {minimum:.0%}"
+                + ("" if ok else ". Below this the reward is almost always "
+                   "zero, the policy gradient is dominated by whichever "
+                   "degenerate string happens to score, and the run would "
+                   "consume GPU hours to produce noise.")),
+        measured={"verifier_hit_rate": verifier_hit_rate, "minimum": minimum},
+        blocks=[] if ok else ["b5_rlvr"])
+
+
+def gate_test_untouched(sealed_digest: str, test_examples: list[Example]
+                        ) -> GateResult:
+    """The test split must be the one that was sealed."""
+    import hashlib
+    keys = sorted(e.key() for e in test_examples)
+    digest = hashlib.sha256("\n".join(keys).encode()).hexdigest()
+    ok = digest == sealed_digest
+    return GateResult(
+        name="test_split_unchanged", passed=ok,
+        detail=("the test split matches its seal" if ok else
+                "the test split has changed since it was sealed: a score "
+                "against it cannot be compared with any earlier one"),
+        measured={"sealed": sealed_digest[:16], "now": digest[:16]})
+
+
+# ---------------------------------------------------------------------------
+# Cost accounting
+# ---------------------------------------------------------------------------
+class CostMeter:
+    """Wall time, peak VRAM and tokens, per phase."""
+
+    def __init__(self, device=None):
+        self.device = device
+        self._t0 = None
+        self.tokens = 0
+
+    def __enter__(self):
+        import torch
+        if self.device is not None and getattr(self.device, "type", "") == "cuda":
+            torch.cuda.reset_peak_memory_stats()
+            torch.cuda.synchronize()
+        self._t0 = time.perf_counter()
+        return self
+
+    def __exit__(self, *exc):
+        import torch
+        if self.device is not None and getattr(self.device, "type", "") == "cuda":
+            torch.cuda.synchronize()
+            self.peak_allocated_gb = torch.cuda.max_memory_allocated() / 1e9
+            self.peak_reserved_gb = torch.cuda.max_memory_reserved() / 1e9
+        else:
+            self.peak_allocated_gb = self.peak_reserved_gb = None
+        self.seconds = time.perf_counter() - self._t0
+        return False
+
+    def report(self) -> dict:
+        return {
+            "seconds": round(self.seconds, 2),
+            "gpu_hours": round(self.seconds / 3600, 5),
+            "peak_vram_allocated_gb": (round(self.peak_allocated_gb, 3)
+                                       if self.peak_allocated_gb else None),
+            "peak_vram_reserved_gb": (round(self.peak_reserved_gb, 3)
+                                      if self.peak_reserved_gb else None),
+            "tokens": self.tokens,
+            "tokens_per_second": (round(self.tokens / self.seconds)
+                                  if self.seconds > 0 and self.tokens else None),
+            "measured_on": ("cuda" if self.peak_allocated_gb is not None
+                            else "cpu -- VRAM figures unavailable"),
+        }
+
+
+class Budget:
+    """A wall-clock budget shared across phases, with a clean stop."""
+
+    def __init__(self, max_hours: float, stop_file: Path | None = None):
+        self.max_seconds = max_hours * 3600
+        self.stop_file = Path(stop_file) if stop_file else None
+        self.t0 = time.perf_counter()
+
+    @property
+    def elapsed(self) -> float:
+        return time.perf_counter() - self.t0
+
+    @property
+    def remaining(self) -> float:
+        return max(0.0, self.max_seconds - self.elapsed)
+
+    def should_stop(self) -> tuple[bool, str]:
+        if self.stop_file and self.stop_file.exists():
+            return True, f"STOP file at {self.stop_file}"
+        if self.remaining <= 0:
+            return True, f"budget of {self.max_seconds/3600:.2f} h exhausted"
+        return False, ""
+
+    def report(self) -> dict:
+        return {"max_hours": round(self.max_seconds / 3600, 3),
+                "elapsed_hours": round(self.elapsed / 3600, 4),
+                "remaining_hours": round(self.remaining / 3600, 4)}
