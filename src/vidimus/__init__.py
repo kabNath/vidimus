@@ -26,6 +26,8 @@ from vidimus.config import init
 __all__ = [
     "Attestation",
     "CalibratedMetric",
+    "calibrate",
+    "compare_metrics",
     "Span",
     "Trace",
     "__version__",
@@ -35,3 +37,23 @@ __all__ = [
     "trace",
     "verify",
 ]
+
+
+def __getattr__(name: str):
+    """A6's surfaces, imported on demand.
+
+    vidimus.metrics pulls numpy (already a core dependency) and
+    vidimus.service pulls FastAPI (deliberately not one), so neither is
+    imported at package load: a library consumer that never calls them should
+    not pay for them, and `import vidimus` must not require a web framework.
+    """
+    if name == "calibrate":
+        from vidimus.metrics import calibrate
+        return calibrate
+    if name == "compare_metrics":
+        from vidimus.metrics import compare_many
+        return compare_many
+    if name in ("metrics", "service"):
+        import importlib
+        return importlib.import_module(f"vidimus.{name}")
+    raise AttributeError(f"module 'vidimus' has no attribute {name!r}")
