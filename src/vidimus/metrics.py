@@ -50,6 +50,8 @@ from vidimus.audit.uncertainty import (
 
 __all__ = [
     "AGREEMENT_FLOOR",
+    "wilson_interval",
+    "Z_EXACT_95",
     "MetricComparison",
     "agreement",
     "calibrate",
@@ -67,6 +69,45 @@ __all__ = [
 # published number. The floor is a reporting threshold, not a law of nature,
 # and it is named so a caller can see and change it.
 AGREEMENT_FLOOR = 0.40
+
+#: The exact 97.5% quantile of the standard normal, for callers that want it.
+#: wilson_interval defaults to 1.96 -- see its docstring for why.
+Z_EXACT_95 = 1.959963984540054
+
+
+def wilson_interval(k: float, n: int, z: float = 1.96) -> tuple[float, float]:
+    """Wilson score interval for k successes in n trials.
+
+    Promoted here because three copies existed and two of them disagreed:
+    research/adapt/phases.py returned (0.0, 1.0) at n=0 and the Spec
+    Conformance sidecar returned None. Neither was reachable from an installed
+    Vidimus, so each consumer wrote its own.
+
+    At n=0 this returns (0.0, 1.0). With no observations the proportion can be
+    anything in [0, 1], and that is the honest interval; returning None pushes
+    a special case onto every caller, and returning (0, 0) would assert a
+    measurement that was never made. A caller that needs None can map it.
+
+    Wilson rather than the normal approximation: the normal interval is badly
+    wrong near 0 and 1, where conformance rates usually sit, and it can return
+    bounds outside [0, 1].
+
+    The default z is 1.96, not the exact 97.5% normal quantile
+    (Z_EXACT_95 below). The two differ in the sixth decimal of the bounds.
+    1.96 is kept as the default because receipts already signed carry
+    intervals computed with it, and changing the default would make a
+    recomputation disagree with them at that digit for no gain. Pass
+    z=Z_EXACT_95 where the extra precision is wanted.
+    """
+    if n <= 0:
+        return (0.0, 1.0)
+    if k < 0 or k > n:
+        raise ValueError(f"k={k} must be in [0, {n}]")
+    p = k / n
+    denom = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / denom
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+    return (max(0.0, centre - half), min(1.0, centre + half))
 
 
 def agreement(ratings: Sequence[Sequence[int]] | Sequence[int],

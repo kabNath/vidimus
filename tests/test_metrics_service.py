@@ -218,3 +218,129 @@ def test_an_unsigned_envelope_needs_no_scope():
     env = build_envelope(assessment={"x": 1}, attests=[], does_not_attest=[])
     assert env["integrity"]["signed"] is False
     assert "signature" not in env
+
+
+# ---------------------------------------------------------------------------
+# Promoted from the sidecar: the richer auth implementation
+# ---------------------------------------------------------------------------
+def test_load_token_refuses_an_unconfigured_service(monkeypatch):
+    """An open service hands a signature from the production key to anyone who
+    can reach it, so defaulting to open on an unset variable is not an option."""
+    from vidimus.service import AuthConfigError, load_token
+    for v in ("VIDIMUS_AUTH_TOKEN", "VIDIMUS_AUTH_TOKEN_FILE",
+              "VIDIMUS_ALLOW_INSECURE"):
+        monkeypatch.delenv(v, raising=False)
+    with pytest.raises(AuthConfigError, match="Refusing to start"):
+        load_token()
+
+
+def test_load_token_reads_a_file_as_well_as_a_variable(tmp_path, monkeypatch):
+    """A token in an environment variable is visible in ps, in a container
+    inspect, and in any crash dump that captures the environment."""
+    from vidimus.service import load_token
+    monkeypatch.delenv("VIDIMUS_AUTH_TOKEN", raising=False)
+    f = tmp_path / "token"
+    f.write_text("t" * 40 + "\n")
+    monkeypatch.setenv("VIDIMUS_AUTH_TOKEN_FILE", str(f))
+    tok, src = load_token()
+    assert tok == "t" * 40
+    assert src.startswith("file ")
+
+
+def test_load_token_enforces_a_minimum_length(monkeypatch):
+    from vidimus.service import MIN_TOKEN_LENGTH, AuthConfigError, load_token
+    assert MIN_TOKEN_LENGTH == 32
+    monkeypatch.setenv("VIDIMUS_AUTH_TOKEN", "short")
+    with pytest.raises(AuthConfigError, match="shorter than 32"):
+        load_token()
+
+
+def test_an_unreadable_token_file_is_a_startup_error(tmp_path, monkeypatch):
+    from vidimus.service import AuthConfigError, load_token
+    monkeypatch.delenv("VIDIMUS_AUTH_TOKEN", raising=False)
+    monkeypatch.setenv("VIDIMUS_AUTH_TOKEN_FILE", str(tmp_path / "absent"))
+    with pytest.raises(AuthConfigError, match="cannot be read"):
+        load_token()
+
+
+def test_the_insecure_escape_hatch_must_be_explicit(monkeypatch):
+    from vidimus.service import load_token
+    for v in ("VIDIMUS_AUTH_TOKEN", "VIDIMUS_AUTH_TOKEN_FILE"):
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setenv("VIDIMUS_ALLOW_INSECURE", "1")
+    tok, src = load_token()
+    assert tok is None
+    assert "disabled" in src
+
+
+def test_missing_and_wrong_credentials_get_different_status_codes():
+    """401 says 'you have not authenticated' and carries the challenge; 403
+    says 'you have, and you may not'. Answering 401 for a wrong token invites
+    a client to retry the same bad token forever."""
+    from fastapi import HTTPException
+    from vidimus.service import TokenPolicy
+    policy = TokenPolicy("k" * 40, "test")
+
+    with pytest.raises(HTTPException) as missing:
+        policy.check(None)
+    assert missing.value.status_code == 401
+    assert missing.value.headers["WWW-Authenticate"] == "Bearer"
+
+    with pytest.raises(HTTPException) as malformed:
+        policy.check("Basic abc")
+    assert malformed.value.status_code == 401
+
+    with pytest.raises(HTTPException) as wrong:
+        policy.check("Bearer " + "w" * 40)
+    assert wrong.value.status_code == 403
+    assert "WWW-Authenticate" not in (wrong.value.headers or {})
+
+
+def test_a_correct_token_passes_and_a_disabled_policy_lets_everything_through():
+    from vidimus.service import TokenPolicy
+    assert TokenPolicy("k" * 40, "t").check("Bearer " + "k" * 40) is None
+    assert TokenPolicy(None, "disabled").check(None) is None
+
+
+def test_the_token_is_never_logged_only_its_fingerprint(caplog):
+    import logging
+    from vidimus.service import TokenPolicy, token_fingerprint
+    secret = "s" * 40
+    with caplog.at_level(logging.WARNING):
+        TokenPolicy(secret, "test")
+    joined = " ".join(r.getMessage() for r in caplog.records)
+    assert secret not in joined
+    assert token_fingerprint(secret)[:12] in joined
+
+
+# ---------------------------------------------------------------------------
+# wilson_interval, promoted because three copies existed
+# ---------------------------------------------------------------------------
+def test_wilson_at_zero_observations_is_the_whole_interval():
+    """Three copies existed and two disagreed here: research returned
+    (0.0, 1.0) and the sidecar returned None. With no observations the
+    proportion can be anything in [0, 1]."""
+    from vidimus.metrics import wilson_interval
+    assert wilson_interval(0, 0) == (0.0, 1.0)
+
+
+def test_wilson_matches_the_known_value():
+    from vidimus.metrics import wilson_interval
+    lo, hi = wilson_interval(92, 200)
+    assert lo == pytest.approx(0.3923, abs=5e-4)
+    assert hi == pytest.approx(0.5292, abs=5e-4)
+
+
+def test_wilson_stays_inside_the_unit_interval_at_the_extremes():
+    """The normal approximation returns bounds outside [0, 1] here, which is
+    where conformance rates usually sit."""
+    from vidimus.metrics import wilson_interval
+    for k, n in ((0, 10), (10, 10), (1, 1000), (999, 1000)):
+        lo, hi = wilson_interval(k, n)
+        assert 0.0 <= lo <= hi <= 1.0
+
+
+def test_wilson_refuses_impossible_counts():
+    from vidimus.metrics import wilson_interval
+    with pytest.raises(ValueError, match=r"must be in \[0, 2\]"):
+        wilson_interval(5, 2)

@@ -71,13 +71,14 @@ class PhaseResult:
 
 # ---------------------------------------------------------------------------
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
-    """A proportion from n trials needs an interval, not a point."""
-    if n == 0:
-        return (0.0, 1.0)
-    p = k / n
-    centre = (p + z*z/(2*n)) / (1 + z*z/n)
-    half = z * math.sqrt(p*(1-p)/n + z*z/(4*n*n)) / (1 + z*z/n)
-    return (max(0.0, centre - half), min(1.0, centre + half))
+    """A proportion from n trials needs an interval, not a point.
+
+    Delegates to vidimus.metrics.wilson_interval. Three copies of this
+    calculation existed and two disagreed at n=0; one implementation is the
+    fix, and the library is where a consumer can reach it.
+    """
+    from vidimus.metrics import wilson_interval
+    return wilson_interval(k, n, z)
 
 
 def majority_baseline(examples: list[Example],

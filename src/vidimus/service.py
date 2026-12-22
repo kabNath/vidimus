@@ -41,12 +41,145 @@ from dataclasses import dataclass
 from typing import Any
 
 __all__ = [
+    "MIN_TOKEN_LENGTH",
+    "AuthConfigError",
     "ServiceConfig",
+    "TokenPolicy",
+    "load_token",
     "build_envelope",
     "create_app",
     "require_token",
     "service_info",
 ]
+
+
+# 32 characters is `openssl rand -hex 32` halved -- 16 bytes of entropy. The
+# Spec Conformance sidecar settled on this and it is the stricter of the two
+# values in use, so it is the one promoted here.
+MIN_TOKEN_LENGTH = 32
+
+
+class AuthConfigError(RuntimeError):
+    """The service is misconfigured for authentication. Raised at startup, not
+    at request time: a service that starts and then rejects everything is
+    harder to diagnose than one that refuses to start."""
+
+
+def load_token(*, env_var: str = "VIDIMUS_AUTH_TOKEN",
+               file_var: str = "VIDIMUS_AUTH_TOKEN_FILE",
+               insecure_var: str = "VIDIMUS_ALLOW_INSECURE",
+               fingerprint_log=None) -> tuple[str | None, str]:
+    """Resolve the caller token. Returns (token, source); None disables auth.
+
+    Order: the variable, then a file, then an explicit insecure escape hatch.
+    The file form exists because a token in an environment variable is visible
+    in `ps`, in a container inspect, and in any crash dump that captures the
+    environment; a file can be mounted as a secret with its own permissions.
+
+    Refuses to start when nothing is configured. Defaulting to open because a
+    variable is unset turns a deployment mistake into a silent one -- here the
+    stake is higher than usual, because an open service hands a signature from
+    the production key to anyone who can reach it.
+
+    Promoted from the Spec Conformance sidecar, which had the more complete
+    implementation. vidimus.service had only the single-variable form.
+    """
+    import logging
+    log = logging.getLogger(__name__)
+
+    tok = os.environ.get(env_var)
+    if tok:
+        tok = tok.strip()
+        if len(tok) < MIN_TOKEN_LENGTH:
+            raise AuthConfigError(
+                f"{env_var} is shorter than {MIN_TOKEN_LENGTH} characters. "
+                f"Use at least 16 bytes of entropy, e.g. "
+                f"`openssl rand -hex 32`.")
+        return tok, f"env {env_var}"
+
+    path = os.environ.get(file_var)
+    if path:
+        from pathlib import Path
+        try:
+            tok = Path(path).read_text().strip()
+        except OSError:
+            raise AuthConfigError(
+                f"{file_var} is set but the file cannot be read") from None
+        if len(tok) < MIN_TOKEN_LENGTH:
+            raise AuthConfigError(
+                f"the token in {file_var} is shorter than "
+                f"{MIN_TOKEN_LENGTH} characters")
+        return tok, f"file {path}"
+
+    if os.environ.get(insecure_var) == "1":
+        log.warning(
+            "AUTHENTICATION DISABLED (%s=1). Every caller that can reach this "
+            "service can obtain a signature from its signing key. Local "
+            "development only.", insecure_var)
+        return None, f"disabled ({insecure_var}=1)"
+
+    raise AuthConfigError(
+        f"No caller token configured. Set {env_var} or {file_var}. Refusing "
+        f"to start: without one, this service signs for anyone who can reach "
+        f"it. For LOCAL DEVELOPMENT ONLY, set {insecure_var}=1.")
+
+
+def token_fingerprint(token: str) -> str:
+    """A short, non-reversible label for logs. Never the token itself."""
+    import hashlib
+    return hashlib.sha256(token.encode()).hexdigest()[:12]
+
+
+class TokenPolicy:
+    """Checks a presented Authorization header against the expected token.
+
+    The status codes are deliberate and distinct:
+      401 with WWW-Authenticate -- no credential, or a malformed one. The
+          caller has not authenticated and the header tells it how.
+      403 -- a well-formed credential that is wrong. The caller authenticated
+          and is not allowed; answering 401 here would invite a client to
+          retry the same bad token forever.
+
+    Promoted from the sidecar, which drew this distinction; the library's
+    earlier require_token answered 401 for both and sent no challenge header.
+    """
+
+    def __init__(self, token: str | None, source: str = "unknown"):
+        self._token = token
+        self.source = source
+        self.enabled = token is not None
+        if self.enabled:
+            import logging
+            logging.getLogger(__name__).warning(
+                "caller authentication enabled: token=%s source=%s",
+                token_fingerprint(token or ""), source)
+
+    @classmethod
+    def from_env(cls, **kw) -> "TokenPolicy":
+        tok, src = load_token(**kw)
+        return cls(tok, src)
+
+    def check(self, authorization: str | None) -> None:
+        """Raise HTTPException unless the header carries the right token."""
+        if not self.enabled:
+            return
+        from fastapi import HTTPException, status
+        if not authorization:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="missing Authorization header",
+                headers={"WWW-Authenticate": "Bearer"})
+        scheme, _, presented = authorization.partition(" ")
+        if scheme.lower() != "bearer" or not presented:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authorization must be 'Bearer <token>'",
+                headers={"WWW-Authenticate": "Bearer"})
+        # Constant time: a length-sensitive or early-exit comparison leaks the
+        # token one byte at a time to a caller who can measure latency.
+        if not hmac.compare_digest(presented.strip(), self._token or ""):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                                detail="invalid token")
 
 
 @dataclass(frozen=True)
