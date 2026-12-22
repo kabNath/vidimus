@@ -126,11 +126,23 @@ def test_the_benchmark_reports_what_never_reached_the_solver():
     assert "the extractor decides what it ever sees" in p["note"]
 
 
-def test_the_scope_names_the_corpus_limitation():
-    """3GPP and O-RAN text is licence-restricted; no corpus ships here and no
-    document is sent to an external service."""
+def test_the_scope_refuses_to_be_read_as_an_independent_evaluation():
+    """Ten of the cases were written alongside the extractor. The set is a
+    regression suite, not a sample of any specification."""
     out = score_extraction()
     joined = " ".join(out["scope"])
-    assert "SYNTHETIC" in joined
+    assert "NOT AN INDEPENDENT EVALUATION" in joined
+    assert "NOT representative of 3GPP" in joined
     assert "licence-restricted" in joined
     assert "no document was sent" in joined.lower()
+
+
+def test_the_scope_keeps_the_four_quantities_apart():
+    """Extraction accuracy, coverage, abstention and solver accuracy are
+    different numbers, and a single figure for one says nothing about the
+    others."""
+    joined = " ".join(score_extraction()["scope"])
+    assert "FOUR QUANTITIES" in joined
+    for q in ("extraction accuracy", "coverage", "abstention",
+              "solver accuracy"):
+        assert q in joined
