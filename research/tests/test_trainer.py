@@ -352,9 +352,32 @@ def test_trusting_the_pickle_path_requires_a_stated_reason():
 
 
 def test_no_unsafe_torch_load_remains_in_the_tree():
+    """Structural, not textual: a grep for the flag matches this test's own
+    prose, and a check that counts its own docstring as a violation is a
+    check nobody will keep."""
+    import ast
     import pathlib
     root = pathlib.Path(__file__).resolve().parents[1]
-    offenders = [str(f.relative_to(root)) for f in root.rglob("*.py")
-                 if f.name != "safe_load.py"
-                 and "weights_only=False" in f.read_text()]
-    assert offenders == [], f"unsafe checkpoint loads remain in {offenders}"
+    offenders = []
+    for f in root.rglob("*.py"):
+        if f.name == "safe_load.py":
+            continue
+        try:
+            tree = ast.parse(f.read_text())
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            target = node.func
+            name = (f"{getattr(target.value, 'id', '')}.{target.attr}"
+                    if isinstance(target, ast.Attribute) else
+                    getattr(target, "id", ""))
+            if name != "torch.load":
+                continue
+            for kw in node.keywords:
+                if (kw.arg == "weights_only"
+                        and isinstance(kw.value, ast.Constant)
+                        and kw.value.value is False):
+                    offenders.append(f"{f.relative_to(root)}:{node.lineno}")
+    assert offenders == [], f"unsafe checkpoint loads remain at {offenders}"
