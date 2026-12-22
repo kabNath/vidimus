@@ -241,10 +241,17 @@ class AdaptableAttention(nn.Module):
         self.embed_dim, self.num_heads = d, mha.num_heads
         self.head_dim = d // mha.num_heads
         w = mha.in_proj_weight.detach()
-        self.q = nn.Linear(d, d, bias=False)
-        self.k = nn.Linear(d, d, bias=False)
-        self.v = nn.Linear(d, d, bias=False)
-        self.out = nn.Linear(d, d, bias=False)
+        # device AND dtype from the source weights. Constructing these on the
+        # default device and then copy_()-ing CUDA weights into them succeeds
+        # silently -- copy_ crosses devices -- and leaves four CPU Linears
+        # inside a CUDA model, which raises at the first matmul and not at
+        # construction. dtype matters for the same reason: a float64 pass
+        # over the model must not meet float32 projections.
+        kw = {"device": w.device, "dtype": w.dtype}
+        self.q = nn.Linear(d, d, bias=False, **kw)
+        self.k = nn.Linear(d, d, bias=False, **kw)
+        self.v = nn.Linear(d, d, bias=False, **kw)
+        self.out = nn.Linear(d, d, bias=False, **kw)
         with torch.no_grad():
             self.q.weight.copy_(w[:d])
             self.k.weight.copy_(w[d:2 * d])
@@ -272,6 +279,41 @@ def make_attention_adaptable(model) -> dict:
                 setattr(mod, child_name, AdaptableAttention(child))
                 replaced.append(f"{name}.{child_name}" if name else child_name)
     return {"attention_modules_replaced": len(replaced), "names": replaced}
+
+
+def placement_audit(model, *, expect: torch.device | str | None = None) -> dict:
+    """Every parameter and buffer, grouped by device and dtype.
+
+    `_model_device` returns the FIRST parameter's device, which is exactly
+    the check that missed four CPU Linears inside a CUDA model: the first
+    parameter was the embedding, already on CUDA, and the audit stopped
+    there. This one lists all of them and names the offenders.
+    """
+    by_device: dict[str, list[str]] = {}
+    by_dtype: dict[str, int] = {}
+    for name, t in list(model.named_parameters()) + list(model.named_buffers()):
+        by_device.setdefault(str(t.device), []).append(name)
+        by_dtype[str(t.dtype)] = by_dtype.get(str(t.dtype), 0) + 1
+    devices = sorted(by_device)
+    target = str(torch.device(expect)) if expect is not None else (
+        devices[0] if len(devices) == 1 else None)
+    # cuda and cuda:0 name the same device; compare by type and index.
+    def same(a: str, b: str) -> bool:
+        da, db = torch.device(a), torch.device(b)
+        return da.type == db.type and (da.index or 0) == (db.index or 0)
+    misplaced = [] if target is None else [
+        n for dev, names in by_device.items() if not same(dev, target)
+        for n in names]
+    return {
+        "devices": devices,
+        "consistent": len(devices) == 1,
+        "expected": target,
+        "misplaced": misplaced[:20],
+        "misplaced_count": len(misplaced),
+        "tensors_by_device": {d: len(v) for d, v in by_device.items()},
+        "dtypes": by_dtype,
+        "ok": len(devices) == 1 and not misplaced,
+    }
 
 
 def _model_device(model) -> torch.device:

@@ -159,3 +159,71 @@ def test_nf4_quantisation_error_is_the_same_on_cpu_and_cuda():
     ec = (lin.cpu().weight - qc.dequantise()).abs().max()
     eg = (lin.cuda().weight - qg.dequantise()).abs().max().cpu()
     assert torch.allclose(ec, eg, atol=1e-6), (ec.item(), eg.item())
+
+
+# ---------------------------------------------------------------------------
+# AdaptableAttention construction: the CUDA-only failure, tested on CPU
+# ---------------------------------------------------------------------------
+def test_adaptable_attention_passes_device_and_dtype_to_its_linears():
+    """The reported CUDA crash, as a contract test.
+
+    `meta` cannot stand in here: AdaptableAttention copies the source weights
+    in, and copy_ out of a meta tensor raises before the audit could look. So
+    this intercepts nn.Linear and asserts the constructor was told where to
+    build. Without device=, four CPU Linears end up inside a CUDA model and
+    the failure appears at the first matmul, not at construction.
+    """
+    import torch.nn as real_nn
+    from research.adapt import lora as lora_mod
+
+    seen = []
+    original = real_nn.Linear
+
+    class Recording(real_nn.Linear):
+        def __init__(self, *a, **kw):
+            seen.append(kw)
+            super().__init__(*a, **kw)
+
+    mha = real_nn.MultiheadAttention(32, 4, batch_first=True, bias=False)
+    lora_mod.nn.Linear = Recording
+    try:
+        lora_mod.AdaptableAttention(mha)
+    finally:
+        lora_mod.nn.Linear = original
+
+    assert len(seen) == 4, f"expected q,k,v,out; got {len(seen)} Linears"
+    for kw in seen:
+        assert "device" in kw, (
+            "a projection was constructed without device=: on CUDA it would "
+            "be built on CPU and raise at the first matmul")
+        assert "dtype" in kw, (
+            "without dtype=, a float64 pass would meet float32 projections")
+        assert kw["device"] == mha.in_proj_weight.device
+        assert kw["dtype"] == mha.in_proj_weight.dtype
+
+
+def test_placement_audit_inspects_every_tensor_not_the_first():
+    """_model_device returns the FIRST parameter's device, which is how four
+    CPU Linears hid inside a model whose embedding was already on CUDA."""
+    from research.adapt.lora import placement_audit
+    m = nn.Module()
+    m.a = nn.Linear(4, 4)                 # cpu
+    m.b = nn.Linear(4, 4).to("meta")      # elsewhere
+    audit = placement_audit(m, expect="cpu")
+    assert not audit["ok"]
+    assert audit["misplaced_count"] >= 1
+    assert sorted(audit["devices"]) == ["cpu", "meta"]
+    assert _model_device(m).type == "cpu", "the first-parameter probe sees only cpu"
+
+
+def test_placement_audit_accepts_cuda_and_cuda0_as_one_device():
+    from research.adapt.lora import placement_audit
+    m = nn.Linear(4, 4)
+    assert placement_audit(m, expect="cpu")["ok"]
+
+
+@CUDA
+def test_cuda_smoke_passes_on_the_gpu():
+    from research.adapt.cuda_smoke import run
+    out = run(torch.device("cuda"))
+    assert out["passed"], out["verdict"]

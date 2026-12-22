@@ -167,7 +167,8 @@ def check_loss_mask(model, tokenizer, example: Example, device, *,
     enc = tokenizer.encode if hasattr(tokenizer, "encode") \
         else tokenizer.compile().encode
 
-    p_ids = enc(example.prompt + "\nAnswer: ").ids
+    from research.adapt.pipeline import ANSWER_PREFIX
+    p_ids = enc(example.prompt + ANSWER_PREFIX).ids
     t_ids = enc(example.target).ids
     if not t_ids:
         return Check("loss_mask", False, "the target tokenises to nothing", {})
@@ -238,3 +239,40 @@ def run_all(checks: list[Check]) -> dict:
                     "an artefact of the harness, not a measurement of the "
                     "model. " + "; ".join(c.detail for c in failed)),
     }
+
+
+def check_memorise_then_score(train_fn: Callable[[list[Example], int], None],
+                              score_fn: Callable[[list[Example]], float],
+                              examples: list[Example], *,
+                              steps: int = 150,
+                              required: float = 0.8) -> Check:
+    """Train on a handful of examples, then score THOSE SAME examples.
+
+    This is the end-to-end check, and the one that would have caught the
+    train/score prompt mismatch. Training appended "\\nAnswer: " to the
+    prompt and scoring did not, so the model was asked to continue a string
+    it had never been trained on -- the trigger it learned was simply
+    absent. Every component passed its own check: the scorer recognised
+    correct answers, gradients flowed, parameters moved, the mask supervised
+    the target. Only the two halves together were wrong.
+
+    A model that cannot reproduce what it has just memorised, through the
+    same decode path used for scoring, has a broken pipeline. Whether it can
+    then generalise is a separate and much later question.
+    """
+    before = score_fn(examples)
+    train_fn(examples, steps)
+    after = score_fn(examples)
+    passed = after >= required
+    return Check(
+        "memorise_then_score", passed,
+        f"accuracy on the memorised set {before:.3f} -> {after:.3f} after "
+        f"{steps} steps (need {required:.0%})"
+        + ("" if passed else
+           ". The model cannot reproduce examples it was just trained on, "
+           "through the path used for scoring. Something between training "
+           "and scoring differs -- prompt format, decoding, or "
+           "normalisation -- and no accuracy from the full experiment can "
+           "be interpreted until it is found."),
+        {"before": before, "after": after, "steps": steps,
+         "n_examples": len(examples)})

@@ -129,12 +129,26 @@ def load_base(base_run: Path, device):
     return model.to(device), preset, cfg, ck
 
 
+# The exact string the model is trained to continue. Training appended it
+# and scoring did not, so the model was asked to answer a prompt it had
+# never been trained on: the trigger it learned was absent. One constant,
+# used by both, is the only way that stays fixed.
+ANSWER_PREFIX = "\nAnswer: "
+# The model has no end-of-sequence token, so without a learned terminator it
+# runs on and the answer cannot be isolated: a model that had correctly
+# memorised "no" emitted "nopopesaalyesa" and scored zero. Training supervises
+# this terminator as part of the target, and decoding stops at it. Both halves
+# are required: a stop string the model was never taught is never produced.
+ANSWER_SUFFIX = "\n"
+
+
 def greedy_answer(model, tokenizer, device, prompt: str, *, max_tokens: int = 12,
-                  context: int = 1024) -> str:
+                  context: int = 1024, answer_prefix: str = ANSWER_PREFIX,
+                  stop: str = ANSWER_SUFFIX) -> str:
     import torch
     enc = tokenizer.encode if hasattr(tokenizer, "encode") else tokenizer.compile().encode
     dec = tokenizer.decode if hasattr(tokenizer, "decode") else tokenizer.compile().decode
-    ids = enc(prompt).ids[-(context - max_tokens):]
+    ids = enc(prompt + answer_prefix).ids[-(context - max_tokens):]
     out = []
     model.eval()
     with torch.no_grad():
@@ -142,6 +156,11 @@ def greedy_answer(model, tokenizer, device, prompt: str, *, max_tokens: int = 12
             x = torch.tensor([ids + out], dtype=torch.long, device=device)
             lg = model.logits(x)[0, -1]
             out.append(int(torch.argmax(lg)))
+            # Stop at the terminator the model was trained to emit. Decoding
+            # a fixed number of tokens regardless is what made a memorised
+            # answer unscoreable.
+            if stop and stop in dec(out):
+                break
     return dec(out)
 
 
@@ -331,10 +350,18 @@ def cmd_b4(args) -> int:
     # scored on. A baseline over 743 examples compared against a model over
     # 200 is not a comparison: the two numbers describe different samples,
     # and their confidence intervals are not commensurable.
-    scored_val = val_ex[: args.score_items]
+    from research.adapt.data import stratified_sample
+    scored_val, strat = stratified_sample(val_ex, args.score_items,
+                                          seed=args.seed)
+    log(f"stratified scoring sample: {strat['sampled']}")
+    log(f"  population shares {strat['population_shares']}")
     majority = majority_baseline(scored_val)
     log(f"majority-class baseline on the SAME {len(scored_val)} items: "
         f"{majority['_overall']}")
+    if majority["_overall"]["accuracy"] > 0.9:
+        log(f"  WARNING: the baseline is {majority['_overall']['accuracy']:.1%}. "
+            f"A sample this close to single-class cannot separate a model "
+            f"from guessing; widen --score-items or rebalance the families.")
 
     # Sanity gate. A zero score means nothing until these pass.
     from research.adapt.sanity import (check_scorer_can_score,
@@ -347,6 +374,33 @@ def cmd_b4(args) -> int:
             f"{c['detail']}")
     if not pre["passed"]:
         die(pre["verdict"])
+
+    if args.memorisation_check:
+        from research.adapt.sanity import check_memorise_then_score
+        probe = scored_val[: args.memorisation_items]
+        pm, pp, cfg0, _ = load_base(Path(args.base_run), dev)
+        pm = pm.train()
+
+        def _train(ex, steps):
+            _sft_train(pm, tok, ex * max(1, steps // max(1, len(ex))), dev,
+                       pp, lr=1e-3, epochs=1, batch_size=2)
+
+        def _score(ex):
+            return score_model(
+                lambda e: greedy_answer(pm, tok, dev, e.prompt,
+                                        context=pp.block_size),
+                ex)["_overall"]["accuracy"]
+
+        mc = check_memorise_then_score(_train, _score, probe,
+                                       steps=args.memorisation_steps,
+                                       required=args.memorisation_required)
+        log(f"  sanity {mc.name:26s} {'PASS' if mc.passed else 'FAIL'}: "
+            f"{mc.detail}")
+        del pm
+        if not mc.passed and not args.allow_failed_memorisation:
+            die(mc.detail + "\n  Re-run with --allow-failed-memorisation to "
+                            "proceed anyway, knowing the numbers cannot be "
+                            "interpreted.")
 
     arms = {}
     for arm, run_dir in (("without_cpt", Path(args.base_run)),
@@ -461,8 +515,8 @@ def _sft_train(model, tok, examples, device, preset, *, lr: float,
             batch = examples[i: i + batch_size]
             seqs, masks = [], []
             for ex in batch:
-                p_ids = enc(ex.prompt + "\nAnswer: ").ids
-                t_ids = enc(ex.target).ids
+                p_ids = enc(ex.prompt + ANSWER_PREFIX).ids
+                t_ids = enc(ex.target + ANSWER_SUFFIX).ids
                 ids = (p_ids + t_ids)[-preset.block_size:]
                 mask = ([0] * len(p_ids) + [1] * len(t_ids))[-preset.block_size:]
                 seqs.append(ids)
@@ -629,6 +683,13 @@ def main() -> int:
     ap.add_argument("--train-items", type=int, default=2000)
     ap.add_argument("--score-items", type=int, default=200)
     ap.add_argument("--min-reward-rate", type=float, default=0.05)
+    ap.add_argument("--memorisation-check", action="store_true",
+                    help="before the arms, train on a few items and score "
+                         "those same items; catches a train/score mismatch")
+    ap.add_argument("--memorisation-items", type=int, default=8)
+    ap.add_argument("--memorisation-steps", type=int, default=150)
+    ap.add_argument("--memorisation-required", type=float, default=0.8)
+    ap.add_argument("--allow-failed-memorisation", action="store_true")
     ap.add_argument("--from", dest="from_stage", choices=ORDER, default=None,
                     help="resume at this stage, keeping every earlier "
                          "receipt and artefact untouched")

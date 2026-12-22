@@ -226,3 +226,54 @@ def test_can_overfit_detects_a_loop_that_does_not_train():
     assert not flat.passed
     falling = check_can_overfit(lambda i: 2.0 * (0.9 ** i), steps=30)
     assert falling.passed
+
+
+# ---------------------------------------------------------------------------
+# The train/score contract: one prompt format, one terminator
+# ---------------------------------------------------------------------------
+def test_training_and_scoring_use_the_same_prompt_format():
+    """Training appended "\\nAnswer: " and scoring did not, so the model was
+    asked to continue a string it had never been trained on. One constant,
+    read by both, is what keeps them in step."""
+    import inspect
+    from research.adapt import pipeline as pl
+    train_src = inspect.getsource(pl._sft_train)
+    score_src = inspect.getsource(pl.greedy_answer)
+    assert "ANSWER_PREFIX" in train_src, "training must use the shared prefix"
+    assert "answer_prefix" in score_src, "scoring must use the shared prefix"
+    assert pl.ANSWER_PREFIX and pl.ANSWER_SUFFIX
+
+
+def test_the_terminator_is_both_supervised_and_used_as_a_stop():
+    """A stop string the model was never taught is never produced, and a
+    terminator taught but not used as a stop is never acted on. A memorised
+    "no" came out as "nopopesaalyesa" with only one half in place."""
+    import inspect
+    from research.adapt import pipeline as pl
+    assert "ANSWER_SUFFIX" in inspect.getsource(pl._sft_train), \
+        "the terminator must be part of the supervised target"
+    assert "stop" in inspect.getsource(pl.greedy_answer), \
+        "decoding must stop at the terminator"
+
+
+def test_stratified_sample_preserves_family_proportions():
+    from research.adapt.data import stratified_sample
+    pop = ([Example("a", f"p{i}", "x", "exact_match") for i in range(60)]
+           + [Example("b", f"q{i}", "y", "exact_match") for i in range(30)]
+           + [Example("c", f"r{i}", "z", "exact_match") for i in range(10)])
+    out, st = stratified_sample(pop, 20, seed=0)
+    assert len(out) == 20
+    assert st["sampled"] == {"a": 12, "b": 6, "c": 2}
+    assert set(st["sampled"]) == set(st["population"]), (
+        "a family present in the population must not vanish from the sample; "
+        "the first-24 slice contained zero legitimate_refusal items")
+
+
+def test_a_naive_slice_can_miss_a_family_entirely():
+    """What stratification fixes, shown rather than asserted."""
+    pop = ([Example("a", f"p{i}", "x", "exact_match") for i in range(60)]
+           + [Example("c", f"r{i}", "z", "exact_match") for i in range(10)])
+    assert {e.task for e in pop[:20]} == {"a"}, "the slice misses family c"
+    from research.adapt.data import stratified_sample
+    out, _ = stratified_sample(pop, 20, seed=0)
+    assert {e.task for e in out} == {"a", "c"}

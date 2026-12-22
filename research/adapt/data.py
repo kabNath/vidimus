@@ -367,3 +367,52 @@ def verify_answer(example: Example, answer: str) -> bool:
         except (json.JSONDecodeError, TypeError):
             return False
     raise ValueError(f"unknown verifier {example.verifier!r}")
+
+
+def stratified_sample(examples: list[Example], n: int, *,
+                      seed: int = 0) -> tuple[list[Example], dict]:
+    """Take n examples with the task families in their original proportions.
+
+    Slicing `val[:n]` takes whatever order the builder happened to emit. The
+    builder walks documents and emits all five families per document, so the
+    first slice is dominated by whichever family fires most often: of the
+    first 24 validation items, 12 were requirement_detection and NONE were
+    legitimate_refusal. A majority-class baseline over such a slice reached
+    97.5% -- not because the task is easy but because the sample was nearly
+    single-class, and a model compared against it is compared against
+    nothing.
+    """
+    by_task: dict[str, list[Example]] = {}
+    for e in examples:
+        by_task.setdefault(e.task, []).append(e)
+    rng = random.Random(seed)
+    for v in by_task.values():
+        rng.shuffle(v)
+
+    total = len(examples)
+    n = min(n, total)
+    # Largest-remainder apportionment, so the proportions are preserved and
+    # the counts sum to exactly n.
+    exact = {t: len(v) * n / total for t, v in by_task.items()}
+    take = {t: int(x) for t, x in exact.items()}
+    short = n - sum(take.values())
+    for t, _ in sorted(exact.items(), key=lambda kv: kv[1] - int(kv[1]),
+                       reverse=True)[:short]:
+        take[t] += 1
+
+    out: list[Example] = []
+    for t, k in take.items():
+        out.extend(by_task[t][:k])
+    rng.shuffle(out)
+
+    from collections import Counter
+    return out, {
+        "requested": n, "returned": len(out),
+        "population": {t: len(v) for t, v in sorted(by_task.items())},
+        "sampled": dict(sorted(Counter(e.task for e in out).items())),
+        "population_shares": {t: round(len(v) / total, 4)
+                              for t, v in sorted(by_task.items())},
+        "sampled_shares": {t: round(c / max(1, len(out)), 4)
+                           for t, c in sorted(Counter(e.task for e in out).items())},
+        "method": "largest-remainder apportionment, then shuffled",
+    }
