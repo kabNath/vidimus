@@ -14,10 +14,10 @@ import random
 
 import pytest
 
-from research.neurosym.benchmark import (HybridReasoner, StubReasoner,
+from vidimus.neurosym.benchmark import (HybridReasoner, StubReasoner,
                                          SymbolicReasoner, build_benchmark,
                                          run_comparison, score)
-from research.neurosym.core import (Clause, Literal, Modality,
+from vidimus.neurosym.core import (Clause, Literal, Modality,
                                     NumericConstraint, Rule, Spec, Verdict,
                                     brute_force, evaluate, extract, solve)
 
