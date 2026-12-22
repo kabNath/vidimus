@@ -227,3 +227,65 @@ def test_cuda_smoke_passes_on_the_gpu():
     from research.adapt.cuda_smoke import run
     out = run(torch.device("cuda"))
     assert out["passed"], out["verdict"]
+
+
+# ---------------------------------------------------------------------------
+# Device comparison, and per-variant isolation in the smoke test
+# ---------------------------------------------------------------------------
+def test_cuda_and_cuda0_are_one_device():
+    """The bug behind "7/8 passed": {'cuda:0'} <= {'cuda'} is False as a set
+    of strings, while the two name the same physical device."""
+    from research.adapt.lora import same_device
+    assert same_device("cuda", "cuda:0")
+    assert same_device(torch.device("cuda"), torch.device("cuda:0"))
+    assert same_device("cpu", torch.device("cpu"))
+    assert not same_device("cpu", "cuda")
+    assert not same_device("cuda:0", "cuda:1")
+    # the string comparison that failed
+    assert not ({"cuda:0"} <= {"cuda"})
+
+
+def test_placement_audit_treats_cuda_and_cuda0_as_consistent():
+    from research.adapt.lora import placement_audit
+    m = nn.Linear(4, 4)
+    a = placement_audit(m, expect="cpu")
+    assert a["consistent"] and a["ok"]
+    assert a["distinct_devices"] == ["cpu"]
+
+
+def test_a_qlora_failure_does_not_block_full_or_lora():
+    """Independent experimental arms must not lose their results to an
+    unrelated defect."""
+    from research.adapt.cuda_smoke import VARIANT_REQUIREMENTS, _summary
+    checks = [{"check": n, "passed": True, "detail": "", "criteria": {}}
+              for n in ("placement_base", "forward_original",
+                        "placement_after_replacement", "forward_adaptable",
+                        "numeric_equivalence", "lora_forward_backward")]
+    checks.append({"check": "qlora_forward_backward", "passed": False,
+                   "detail": "", "criteria": {}})
+    out = _summary(checks, "test", torch.device("cpu"))
+    assert out["variants"]["full"]["runnable"]
+    assert out["variants"]["lora"]["runnable"]
+    assert not out["variants"]["qlora"]["runnable"]
+    assert out["variants"]["qlora"]["blocked_by"] == ["qlora_forward_backward"]
+    assert sorted(out["runnable_variants"]) == ["full", "lora"]
+
+
+def test_a_shared_failure_blocks_every_variant_that_needs_it():
+    from research.adapt.cuda_smoke import _summary
+    checks = [{"check": "placement_base", "passed": False, "detail": "",
+               "criteria": {}}]
+    out = _summary(checks, "test", torch.device("cpu"))
+    assert out["runnable_variants"] == []
+
+
+def test_every_check_reports_named_sub_criteria_where_it_has_them():
+    """A check that reports only a boolean makes the reader re-derive which
+    condition failed, which is how a string comparison hid in plain sight."""
+    from research.adapt.cuda_smoke import run
+    out = run(torch.device("cpu"))
+    for name in ("lora_forward_backward", "qlora_forward_backward"):
+        c = next(c for c in out["checks"] if c["check"] == name)
+        assert c["criteria"], f"{name} reports no sub-criteria"
+        for sub, body in c["criteria"].items():
+            assert "passed" in body and body["detail"], f"{name}.{sub}"

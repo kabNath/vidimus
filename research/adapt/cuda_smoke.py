@@ -33,13 +33,27 @@ import torch
 import torch.nn as nn
 
 from research.adapt.lora import (AdaptableAttention, NF4Linear, apply_lora,
-                                 make_attention_adaptable, placement_audit)
+                                 make_attention_adaptable, placement_audit,
+                                 same_device)
 from research.adapt.numerics import compare_implementations
 
 
-def _result(name: str, ok: bool, detail: str, measured: dict | None = None):
+def _result(name: str, ok: bool, detail: str, measured: dict | None = None,
+            criteria: dict | None = None):
+    """A check, with every sub-criterion named.
+
+    A check that reports only a boolean forces the reader to re-derive which
+    condition failed. QLoRA reported FAIL while compression, gradients and
+    device placement all looked right in the same line, because the failing
+    condition was a string comparison nobody could see.
+    """
     return {"check": name, "passed": bool(ok), "detail": detail,
-            "measured": measured or {}}
+            "criteria": criteria or {}, "measured": measured or {}}
+
+
+def _crit(**kv) -> dict:
+    """Sub-criteria as {name: {"passed": bool, "detail": str}}."""
+    return {k: {"passed": bool(v[0]), "detail": v[1]} for k, v in kv.items()}
 
 
 def _build_tiny(device, vocab=256, layers=2, d=128, heads=4, ctx=64):
@@ -151,7 +165,14 @@ def run(device: torch.device, *, base_run: Path | None = None) -> dict:
         thawed = [n for n, p in lm.named_parameters()
                   if n in frozen_before
                   and not torch.equal(p.detach(), frozen_before[n])]
-        ok = al["ok"] and grads == n_train and not thawed
+        crit = _crit(
+            placement=(al["ok"], f"all tensors on {al['distinct_devices']}"),
+            gradients=(grads == n_train,
+                       f"{grads}/{n_train} finite gradients"),
+            freeze_holds=(not thawed,
+                          f"{len(thawed)} frozen tensors moved"),
+        )
+        ok = all(c["passed"] for c in crit.values())
         checks.append(_result(
             "lora_forward_backward", ok,
             f"{info['trainable_parameters']:,} trainable "
@@ -159,7 +180,7 @@ def run(device: torch.device, *, base_run: Path | None = None) -> dict:
             f"gradients, {len(thawed)} frozen tensors moved, devices "
             f"{al['devices']}",
             {"placement": al, "trainable": info["trainable_parameters"],
-             "frozen_that_moved": thawed[:5]}))
+             "frozen_that_moved": thawed[:5]}, crit))
     except Exception as e:                                   # noqa: BLE001
         checks.append(_result("lora_forward_backward", False,
                               f"{type(e).__name__}: {e}"))
@@ -176,16 +197,35 @@ def run(device: torch.device, *, base_run: Path | None = None) -> dict:
                  if p.requires_grad and p.grad is not None
                  and torch.isfinite(p.grad).all())
         nq = sum(1 for p in qm.parameters() if p.requires_grad)
-        packed_dev = {str(b.device) for n, b in qm.named_buffers()
-                      if n.endswith("packed")}
-        ok = aq["ok"] and gq == nq and packed_dev <= {str(device)}
+        packed = [(n, b.device) for n, b in qm.named_buffers()
+                  if n.endswith("packed")]
+        # Device-aware, not string equality: cuda and cuda:0 are one device.
+        packed_ok = all(same_device(d, device) for _, d in packed)
+        crit = _crit(
+            placement=(aq["ok"],
+                       f"all tensors on {aq['distinct_devices']}"
+                       + ("" if aq["ok"] else
+                          f"; misplaced {aq['misplaced'][:4]}")),
+            gradients=(gq == nq,
+                       f"{gq}/{nq} trainable tensors have finite gradients"),
+            packed_on_device=(packed_ok,
+                              f"{len(packed)} packed buffers on "
+                              f"{sorted({str(d) for _, d in packed}) or 'n/a'}, "
+                              f"target {device}"),
+            compression=(bool(qinfo.get("compression", 0) > 4),
+                         f"{qinfo.get('compression')}x vs fp32"),
+        )
+        ok = all(c["passed"] for c in crit.values())
+        failing = [k for k, c in crit.items() if not c["passed"]]
         checks.append(_result(
             "qlora_forward_backward", ok,
             f"compression {qinfo.get('compression')}x, {gq}/{nq} finite "
-            f"gradients, packed weights on {sorted(packed_dev) or 'n/a'}, "
-            f"devices {aq['devices']}",
+            f"gradients, packed on "
+            f"{sorted({str(d) for _, d in packed}) or 'n/a'}"
+            + ("" if ok else f"  FAILING SUB-CRITERIA: {failing}"),
             {"placement": aq, "compression": qinfo.get("compression"),
-             "packed_devices": sorted(packed_dev)}))
+             "packed_devices": sorted({str(d) for _, d in packed})},
+            crit))
     except Exception as e:                                   # noqa: BLE001
         checks.append(_result("qlora_forward_backward", False,
                               f"{type(e).__name__}: {e}"))
@@ -193,8 +233,32 @@ def run(device: torch.device, *, base_run: Path | None = None) -> dict:
     return _summary(checks, source, device)
 
 
+# Which checks each B4 variant actually depends on. A QLoRA failure must not
+# stop full fine-tuning or LoRA: they are independent experimental arms, and
+# blocking them would lose two results to an unrelated defect.
+VARIANT_REQUIREMENTS = {
+    "full": ["placement_base", "forward_original"],
+    "lora": ["placement_base", "forward_original",
+             "placement_after_replacement", "forward_adaptable",
+             "numeric_equivalence", "lora_forward_backward"],
+    "qlora": ["placement_base", "forward_original",
+              "placement_after_replacement", "forward_adaptable",
+              "numeric_equivalence", "qlora_forward_backward"],
+}
+
+
 def _summary(checks: list[dict], source: str, device) -> dict:
     failed = [c["check"] for c in checks if not c["passed"]]
+    by_name = {c["check"]: c for c in checks}
+    variants = {}
+    for variant, needed in VARIANT_REQUIREMENTS.items():
+        blocking = [n for n in needed
+                    if n in by_name and not by_name[n]["passed"]]
+        variants[variant] = {
+            "runnable": not blocking,
+            "blocked_by": blocking,
+            "requires": needed,
+        }
     return {
         "device": str(device),
         "cuda_available": torch.cuda.is_available(),
@@ -203,6 +267,8 @@ def _summary(checks: list[dict], source: str, device) -> dict:
         "torch": torch.__version__,
         "source": source,
         "checks": checks,
+        "variants": variants,
+        "runnable_variants": [v for v, s in variants.items() if s["runnable"]],
         "passed": not failed,
         "failed": failed,
         "verdict": ("the device and numerics path is sound. This does NOT "
@@ -210,9 +276,10 @@ def _summary(checks: list[dict], source: str, device) -> dict:
                     "the run will not die on placement or on an equivalence "
                     "threshold."
                     if not failed else
-                    f"{len(failed)} check(s) failed: {failed}. Do not resume "
-                    f"B4 until these pass; it would fail the same way, later "
-                    f"and more expensively."),
+                    f"{len(failed)} check(s) failed: {failed}. Variants whose "
+                    f"requirements are met can still run -- see `variants` -- "
+                    f"so an unrelated defect does not cost the independent "
+                    f"arms their results."),
     }
 
 
@@ -233,6 +300,12 @@ def main() -> int:
     for c in out["checks"]:
         print(f"  [{'PASS' if c['passed'] else 'FAIL'}] {c['check']:34s} "
               f"{c['detail']}")
+        for name, sub in c.get("criteria", {}).items():
+            print(f"        {'ok  ' if sub['passed'] else 'FAIL'} {name:20s} "
+                  f"{sub['detail']}")
+    print("\n  variants:")
+    for v, st in out["variants"].items():
+        print(f"    {v:6s} {'runnable' if st['runnable'] else 'BLOCKED by ' + str(st['blocked_by'])}")
     print(f"\n{out['verdict']}")
     if args.out:
         Path(args.out).write_text(json.dumps(out, indent=2, default=str))

@@ -281,6 +281,18 @@ def make_attention_adaptable(model) -> dict:
     return {"attention_modules_replaced": len(replaced), "names": replaced}
 
 
+def same_device(a, b) -> bool:
+    """Do these name the same physical device?
+
+    torch.device("cuda") and torch.device("cuda:0") are the same device and
+    different strings. Comparing them as strings made the QLoRA smoke check
+    fail with nothing misplaced: {"cuda:0"} <= {"cuda"} is False. Every
+    device comparison in this package goes through here.
+    """
+    da, db = torch.device(a), torch.device(b)
+    return da.type == db.type and (da.index or 0) == (db.index or 0)
+
+
 def placement_audit(model, *, expect: torch.device | str | None = None) -> dict:
     """Every parameter and buffer, grouped by device and dtype.
 
@@ -297,22 +309,23 @@ def placement_audit(model, *, expect: torch.device | str | None = None) -> dict:
     devices = sorted(by_device)
     target = str(torch.device(expect)) if expect is not None else (
         devices[0] if len(devices) == 1 else None)
-    # cuda and cuda:0 name the same device; compare by type and index.
-    def same(a: str, b: str) -> bool:
-        da, db = torch.device(a), torch.device(b)
-        return da.type == db.type and (da.index or 0) == (db.index or 0)
     misplaced = [] if target is None else [
-        n for dev, names in by_device.items() if not same(dev, target)
+        n for dev, names in by_device.items() if not same_device(dev, target)
         for n in names]
+    distinct = []
+    for d in devices:
+        if not any(same_device(d, k) for k in distinct):
+            distinct.append(d)
     return {
         "devices": devices,
-        "consistent": len(devices) == 1,
+        "distinct_devices": distinct,
+        "consistent": len(distinct) == 1,
         "expected": target,
         "misplaced": misplaced[:20],
         "misplaced_count": len(misplaced),
         "tensors_by_device": {d: len(v) for d, v in by_device.items()},
         "dtypes": by_dtype,
-        "ok": len(devices) == 1 and not misplaced,
+        "ok": len(distinct) == 1 and not misplaced,
     }
 
 
