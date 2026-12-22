@@ -48,6 +48,9 @@ from typing import Any
 
 __all__ = [
     "KeyStatus",
+    "TimeProof",
+    "TimestampVerifier",
+    "declared_only",
     "TrustedKey",
     "TrustedKeysError",
     "key_id_of",
@@ -92,17 +95,88 @@ def key_id_of(public_key_hex: str) -> str:
 
 
 @dataclass(frozen=True)
+class TimeProof:
+    """Evidence that a document existed at a time, from outside the signer.
+
+    `issued_at` IS NOT THIS. It is a field the signer wrote, inside the
+    payload the signer signed. An attacker holding a stolen key signs a
+    document with any issued_at they like, including one before the
+    revocation, and the signature verifies -- so treating issued_at as proof
+    of time makes "revocation is not retroactive" into a forgery window.
+
+    A proof has to come from a party that does not hold the signing key:
+
+      rfc3161       a timestamp authority countersigned the document hash
+      transparency  the hash was entered in an append-only log whose
+                    inclusion proof a verifier can check
+      anchor        the hash is committed on a public ledger (see OnchainAnchor)
+      attested_log  an external log this operator attests to, with its own
+                    key and its own trust list
+
+    `level` is how strong that is, and is not a number: a verifier should read
+    the source, not a score.
+    """
+    source: str                      # rfc3161 | transparency | anchor | attested_log
+    proven_at: datetime
+    reference: str = ""              # token, log index, tx id -- whatever identifies it
+    verified: bool = False           # has THIS verifier checked it, or is it just present?
+    detail: str = ""
+
+    def to_dict(self) -> dict:
+        return {"source": self.source, "proven_at": self.proven_at.isoformat(),
+                "reference": self.reference, "verified": self.verified,
+                "detail": self.detail}
+
+
+class TimestampVerifier:
+    """Interface for checking a TimeProof. No implementation ships here.
+
+    Deliberately not implemented: RFC 3161 needs a timestamp authority, a
+    transparency log needs a log service, and an anchor needs a chain client.
+    Each is a paid or networked dependency, and shipping a stub that returned
+    True would be worse than shipping nothing -- a verifier would believe it
+    had checked something.
+
+    An implementation must answer: does `reference` prove that the document
+    hash existed at `proven_at`, under a trust root this verifier accepts?
+    """
+
+    def verify(self, proof: TimeProof, content_hash: str) -> TimeProof:
+        raise NotImplementedError(
+            "no timestamp verifier is configured. Pass one that checks the "
+            "proof against its own trust root; this library ships no "
+            "implementation, because a stub returning True would make a "
+            "verifier believe it had checked something.")
+
+
+def declared_only(issued_at: datetime) -> None:
+    """There is no time proof: the only date is the one the signer declared.
+
+    Returns None rather than a TimeProof, so that nothing downstream can
+    mistake a declaration for evidence. Present as a named function because
+    `None` in a call site reads as "not supplied yet" and this is "there is
+    none, deliberately".
+    """
+    return None
+
+
+@dataclass(frozen=True)
 class KeyStatus:
     """What a key's standing was at one instant, and what follows."""
     key_id: str
     state: str                      # current | not_yet_valid | expired | revoked
     signature_acceptable: bool
     detail: str
+    #: Where the instant being judged came from. "declared" means the signer
+    #: said so and nothing checked it.
+    time_basis: str = "declared"
+    time_proof: dict | None = None
 
     def to_dict(self) -> dict:
         return {"key_id": self.key_id, "state": self.state,
                 "signature_acceptable": self.signature_acceptable,
-                "detail": self.detail}
+                "detail": self.detail, "time_basis": self.time_basis,
+                "time_proof": self.time_proof}
 
 
 @dataclass(frozen=True)
@@ -171,18 +245,42 @@ def load_trusted_keys(entries: list[dict]) -> list[TrustedKey]:
     return keys
 
 
-def key_status_at(key: TrustedKey, issued: datetime) -> KeyStatus:
-    """The key's standing at the instant a document was issued.
+def key_status_at(key: TrustedKey, issued: datetime, *,
+                  time_proof: TimeProof | None = None) -> KeyStatus:
+    """The key's standing at the instant a document claims to be from.
+
+    `issued` IS A CLAIM unless `time_proof` says otherwise. It is a field the
+    signer wrote inside the payload the signer signed, so an attacker holding
+    a stolen key can set it to any value, including one before the revocation.
+
+    THE CONSEQUENCE FOR REVOCATION. "A signature issued before revoked_at
+    still stands" is sound only when the issue time is PROVEN. With a declared
+    date alone it is a forgery window: anyone with the stolen key backdates
+    and is accepted. So without a verified proof, a revoked key's signature is
+    NOT acceptable, whatever the declared date says -- the status is still
+    reported as revoked, with the reason naming the missing evidence rather
+    than the date.
+
+    Expiry is different and does not need a proof to be refused: a declared
+    date after expiry is rejected on its own say-so, and a declared date
+    before it is accepted because the key was never compromised -- there is no
+    adversary to benefit from the lie.
 
     Revocation is evaluated against the EARLIEST of compromised_from and
     revoked_at: if the compromise is believed to predate its discovery, every
     signature from that point on is suspect, and taking the later date would
     accept signatures made with a key already in someone else's hands.
     """
+    basis = "declared"
+    proof_d = None
+    if time_proof is not None:
+        proof_d = time_proof.to_dict()
+        basis = f"{time_proof.source}:{'verified' if time_proof.verified else 'unverified'}"
     if key.valid_from and issued < key.valid_from:
         return KeyStatus(key.key_id, "not_yet_valid", False,
                          f"issued {issued.isoformat()} before the key became "
-                         f"valid at {key.valid_from.isoformat()}")
+                         f"valid at {key.valid_from.isoformat()}",
+                         basis, proof_d)
 
     cutoff = min([d for d in (key.compromised_from, key.revoked_at) if d],
                  default=None)
@@ -193,32 +291,66 @@ def key_status_at(key: TrustedKey, issued: datetime) -> KeyStatus:
             key.key_id, "revoked", False,
             f"issued {issued.isoformat()} at or after {which} "
             f"{cutoff.isoformat()}"
-            + (f" ({key.revocation_reason})" if key.revocation_reason else ""))
+            + (f" ({key.revocation_reason})" if key.revocation_reason else ""),
+            basis, proof_d)
 
     if key.valid_until and issued > key.valid_until:
         return KeyStatus(key.key_id, "expired", False,
                          f"issued {issued.isoformat()} after the key expired "
-                         f"at {key.valid_until.isoformat()}")
+                         f"at {key.valid_until.isoformat()}", basis, proof_d)
 
     if cutoff:
+        # The declared date is before the cutoff. Whether that counts depends
+        # entirely on whether anything outside the signer vouches for it.
+        proven = time_proof is not None and time_proof.verified
+        if not proven:
+            why = ("no time proof was supplied" if time_proof is None else
+                   f"the {time_proof.source} proof was not verified by this "
+                   f"verifier")
+            return KeyStatus(
+                key.key_id, "revoked", False,
+                f"key {key.key_id} was revoked at {cutoff.isoformat()} and the "
+                f"document declares {issued.isoformat()}, which is earlier -- "
+                f"but {why}. issued_at is written by the signer, inside the "
+                f"payload the signer signed, so a holder of the stolen key can "
+                f"set it to any value. Accepting it would turn 'revocation is "
+                f"not retroactive' into a window for backdated forgeries. "
+                f"Supply an RFC 3161 token, a transparency-log inclusion proof "
+                f"or a ledger anchor to establish the time independently."
+                + (f" Revocation reason: {key.revocation_reason}"
+                   if key.revocation_reason else ""),
+                basis, proof_d)
+        if time_proof.proven_at >= cutoff:
+            return KeyStatus(
+                key.key_id, "revoked", False,
+                f"the time proof places this at "
+                f"{time_proof.proven_at.isoformat()}, at or after the "
+                f"revocation cutoff {cutoff.isoformat()}", basis, proof_d)
         return KeyStatus(
             key.key_id, "revoked", True,
-            f"the key was revoked at {cutoff.isoformat()}, but this document "
-            f"was issued before that, so its signature still stands. "
-            f"Revocation is not retroactive: the key was not compromised when "
-            f"this was signed."
-            + (f" Reason: {key.revocation_reason}" if key.revocation_reason else ""))
+            f"the key was revoked at {cutoff.isoformat()}; a verified "
+            f"{time_proof.source} proof places this document at "
+            f"{time_proof.proven_at.isoformat()}, before the cutoff, so its "
+            f"signature stands. Revocation is not retroactive for a document "
+            f"whose time is independently established."
+            + (f" Revocation reason: {key.revocation_reason}"
+               if key.revocation_reason else ""),
+            basis, proof_d)
 
     if key.valid_until:
         return KeyStatus(key.key_id, "expired", True,
                          f"the key expired at {key.valid_until.isoformat()}, "
                          f"after this document was issued; a signature made "
-                         f"inside the window stays valid")
+                         f"inside the window stays valid. No time proof is "
+                         f"needed here: expiry has no adversary who benefits "
+                         f"from a backdated claim", basis, proof_d)
 
-    return KeyStatus(key.key_id, "current", True, "key is current")
+    return KeyStatus(key.key_id, "current", True, "key is current",
+                     basis, proof_d)
 
 
 def verify_signed_object(obj: dict, payload: dict, trusted: list[TrustedKey], *,
+                         time_proof: TimeProof | None = None,
                          verify_hex=None, public_key_from_hex=None,
                          canonicalize=None) -> dict:
     """Verify one signed document against the payload it should cover.
@@ -273,7 +405,7 @@ def verify_signed_object(obj: dict, payload: dict, trusted: list[TrustedKey], *,
                         f"list")
         provenance = False
     else:
-        status = key_status_at(entry, issued)
+        status = key_status_at(entry, issued, time_proof=time_proof)
         if not status.signature_acceptable:
             findings.append(f"key {status.key_id} is {status.state}: "
                             f"{status.detail}")
@@ -284,15 +416,21 @@ def verify_signed_object(obj: dict, payload: dict, trusted: list[TrustedKey], *,
         "provenance": provenance,
         "findings": findings,
         "key_status": status.to_dict() if status else None,
+        "time_basis": status.time_basis if status else "declared",
         "attests": ([] if findings else [
             "the bytes are unmodified under the key named in the document",
-            "that key was trusted at the time the document was issued",
+            "that key was trusted at the time the document was issued"
+            + ("" if (time_proof and time_proof.verified) else
+               ", on the issue time the signer DECLARED -- no independent "
+               "time proof was checked"),
         ]),
         "does_not_attest": _DISCLAIMERS,
     }
 
 
 _DISCLAIMERS = [
+    "WHEN it was signed, unless a verified time proof accompanies it: "
+    "issued_at is written by the signer inside the payload the signer signed",
     "that the assessment inside is factually correct",
     "that the set of documents is complete -- see the run manifest",
     "that the document belongs to the run, tenant or specification a reader "

@@ -9,9 +9,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from vidimus.audit.trust import (TrustedKey, TrustedKeysError, key_id_of,
-                                key_status_at, load_trusted_keys, parse_time,
-                                verify_signed_object)
+from vidimus.audit.trust import (TimeProof, TrustedKey, TrustedKeysError,
+                                key_id_of, key_status_at, load_trusted_keys,
+                                parse_time, verify_signed_object)
 
 T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -89,19 +89,75 @@ def test_a_signature_made_after_expiry_is_not_accepted():
     assert s.state == "expired" and s.signature_acceptable is False
 
 
-def test_revocation_is_not_retroactive():
-    """The key was not compromised when the earlier document was signed, and
-    that record still stands."""
+def test_a_declared_date_alone_does_not_beat_a_revocation():
+    """THE FORGERY WINDOW. issued_at is a field the signer wrote inside the
+    payload the signer signed, so a holder of the stolen key sets it to any
+    value. Accepting a declared pre-revocation date would let anyone with the
+    key backdate their way past the revocation."""
     k = load_trusted_keys([{"key_id": "a" * 8,
                             "revoked_at": _iso(T0 + timedelta(days=10)),
                             "revocation_reason": "laptop stolen"}])[0]
     before = key_status_at(k, T0 + timedelta(days=5))
-    assert before.signature_acceptable is True
-    assert "not retroactive" in before.detail
-    assert "laptop stolen" in before.detail
+    assert before.signature_acceptable is False
+    assert before.time_basis == "declared"
+    assert "no time proof was supplied" in before.detail
+    assert "backdated forgeries" in before.detail
 
     after = key_status_at(k, T0 + timedelta(days=11))
     assert after.state == "revoked" and after.signature_acceptable is False
+
+
+def test_a_verified_time_proof_restores_the_pre_revocation_signature():
+    k = load_trusted_keys([{"key_id": "a" * 8,
+                            "revoked_at": _iso(T0 + timedelta(days=10)),
+                            "revocation_reason": "laptop stolen"}])[0]
+    proof = TimeProof("rfc3161", T0 + timedelta(days=5), "token-1", verified=True)
+    s = key_status_at(k, T0 + timedelta(days=5), time_proof=proof)
+    assert s.signature_acceptable is True
+    assert s.time_basis == "rfc3161:verified"
+    assert "independently established" in s.detail
+
+
+def test_an_unverified_proof_is_not_a_proof():
+    """A proof that is merely present is not a proof this verifier checked."""
+    k = load_trusted_keys([{"key_id": "a" * 8,
+                            "revoked_at": _iso(T0 + timedelta(days=10)),
+                            "revocation_reason": "stolen"}])[0]
+    proof = TimeProof("rfc3161", T0 + timedelta(days=5), "token", verified=False)
+    s = key_status_at(k, T0 + timedelta(days=5), time_proof=proof)
+    assert s.signature_acceptable is False
+    assert "was not verified by this verifier" in s.detail
+
+
+def test_a_proof_that_places_the_document_after_the_cutoff_is_refused():
+    """The proof is evidence, not an exemption: it can also contradict the
+    declared date."""
+    k = load_trusted_keys([{"key_id": "a" * 8,
+                            "revoked_at": _iso(T0 + timedelta(days=10)),
+                            "revocation_reason": "stolen"}])[0]
+    proof = TimeProof("transparency", T0 + timedelta(days=20), "idx-9",
+                      verified=True)
+    s = key_status_at(k, T0 + timedelta(days=5), time_proof=proof)
+    assert s.signature_acceptable is False
+    assert "at or after the revocation cutoff" in s.detail
+
+
+def test_no_timestamp_verifier_ships_and_the_stub_refuses_loudly():
+    """A stub returning True would make a verifier believe it had checked."""
+    from vidimus.audit.trust import TimestampVerifier
+    with pytest.raises(NotImplementedError, match="believe it had checked"):
+        TimestampVerifier().verify(
+            TimeProof("rfc3161", T0, "t"), "deadbeef")
+
+
+def test_expiry_needs_no_proof_because_no_adversary_benefits():
+    """A declared date before expiry is accepted: the key was never
+    compromised, so nobody gains from lying about it."""
+    k = load_trusted_keys([{"key_id": "a" * 8,
+                            "valid_until": _iso(T0 + timedelta(days=30))}])[0]
+    s = key_status_at(k, T0 + timedelta(days=10))
+    assert s.signature_acceptable is True
+    assert "no adversary who benefits" in s.detail
 
 
 def test_a_compromise_believed_to_predate_discovery_moves_the_cutoff_back():
@@ -111,8 +167,24 @@ def test_a_compromise_believed_to_predate_discovery_moves_the_cutoff_back():
                             "revoked_at": _iso(T0 + timedelta(days=20)),
                             "compromised_from": _iso(T0 + timedelta(days=5)),
                             "revocation_reason": "credential found in a log"}])[0]
-    assert key_status_at(k, T0 + timedelta(days=4)).signature_acceptable is True
-    mid = key_status_at(k, T0 + timedelta(days=10))
+
+    # Day 4 is before the earlier cutoff, so it CAN stand -- but only with a
+    # verified proof. A declared date alone is refused, like any other
+    # pre-revocation claim.
+    declared = key_status_at(k, T0 + timedelta(days=4))
+    assert declared.signature_acceptable is False
+    assert "no time proof" in declared.detail
+
+    proven = key_status_at(k, T0 + timedelta(days=4),
+                           time_proof=TimeProof("anchor", T0 + timedelta(days=4),
+                                                "tx-1", verified=True))
+    assert proven.signature_acceptable is True
+
+    # Day 10 is after compromised_from, so even a verified proof refuses it:
+    # the cutoff is the EARLIER of the two dates.
+    mid = key_status_at(k, T0 + timedelta(days=10),
+                        time_proof=TimeProof("anchor", T0 + timedelta(days=10),
+                                             "tx-2", verified=True))
     assert mid.signature_acceptable is False
     assert "compromised_from" in mid.detail
 
@@ -156,6 +228,9 @@ def test_a_valid_object_verifies_and_states_its_limits():
     assert out["integrity"] is True and out["provenance"] is True
     assert out["findings"] == []
     joined = " ".join(out["does_not_attest"])
+    assert "issued_at is written by the signer" in joined
+    assert out["time_basis"] == "declared"
+    assert any("DECLARED" in a for a in out["attests"])
     assert "factually correct" in joined
     assert "complete" in joined
     assert "run, tenant or specification" in joined
