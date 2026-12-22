@@ -105,8 +105,13 @@ def cmd_probe(args) -> int:
     torch.manual_seed(args.control_seed)
     untrained = TinyGPT(preset).to(device).eval()
 
+    from research.interp.probes import resolution_check
+    res = resolution_check(args.permutations, preset.n_layer)
+    if not res["sufficient"]:
+        log(f"  {res['note']}")
     log(f"probing {len(kept)} examples, d={preset.n_embd}, "
-        f"{preset.n_layer} layers")
+        f"{preset.n_layer} layers, {args.permutations} permutations"
+        + (f", projected to {args.project_dim}" if args.project_dim else ""))
     result = probe_sweep(model, ids, labels, random_model=untrained,
                          pool=args.pool, seed=args.seed,
                          project_dim=args.project_dim,
@@ -277,10 +282,14 @@ def main() -> int:
                          "labelling separates; escaping by sample size needs "
                          "about 1100 examples, projecting clears it with the "
                          "examples already collected.")
-    ap.add_argument("--permutations", type=int, default=20,
+    ap.add_argument("--permutations", type=int, default=999,
                     help="shuffled-label refits for the permutation test. The "
-                         "smallest attainable p is 1/(B+1), so below 20 the "
-                         "test can never reach 0.05.")
+                         "smallest attainable p is 1/(B+1) and Holm's "
+                         "strictest threshold over L layers is alpha/L, so B "
+                         "must be at least L/alpha-1 -- 239 for 12 layers at "
+                         "alpha=0.05. Below that NO layer can be reported "
+                         "significant however strong the signal. 999 is "
+                         "conventional and leaves head-room.")
     ap.add_argument("--max-length", type=int, default=256)
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--n-sequences", type=int, default=64)

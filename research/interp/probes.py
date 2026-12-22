@@ -32,6 +32,58 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
+# A permutation test's smallest attainable p-value is 1/(B+1). Across L layers
+# Holm's strictest threshold is alpha/L, so the test can only ever reject when
+#
+#     1/(B+1) <= alpha/L      i.e.      B >= L/alpha - 1
+#
+# At alpha=0.05 over 12 layers that is B >= 239. With B=20 the smallest
+# possible p is 0.0476 against a first threshold of 0.00417: NO DISCOVERY IS
+# POSSIBLE, however strong the signal, and the sweep would report "nothing
+# significant" for a reason that has nothing to do with the data. 999 is the
+# conventional choice and leaves 4.2x head-room at L=12.
+DEFAULT_PERMUTATIONS = 999
+
+
+def required_permutations(n_tests: int, alpha: float = 0.05) -> int:
+    """Smallest B whose p-value grid can clear Holm's strictest threshold."""
+    if n_tests < 1:
+        raise ValueError("n_tests must be >= 1")
+    return math.ceil(n_tests / alpha) - 1
+
+
+def resolution_check(n_permutations: int, n_tests: int,
+                     alpha: float = 0.05) -> dict:
+    """Can this many permutations reject anything at all?
+
+    Returned rather than raised: a caller running a deliberately cheap probe
+    should see the limitation in the receipt, not have the run refused. The
+    sweep promotes it to the front of the summary so it cannot be missed.
+    """
+    if n_permutations < 1:
+        raise ValueError("n_permutations must be >= 1")
+    p_min = 1 / (n_permutations + 1)
+    strictest = alpha / n_tests
+    need = required_permutations(n_tests, alpha)
+    ok = p_min <= strictest
+    return {
+        "permutations": n_permutations,
+        "smallest_attainable_p": p_min,
+        "strictest_holm_threshold": strictest,
+        "n_tests": n_tests,
+        "sufficient": ok,
+        "required_permutations": need,
+        "note": ("" if ok else
+                 f"RESOLUTION TOO COARSE: with {n_permutations} permutations "
+                 f"the smallest attainable p is {p_min:.6f}, above Holm's "
+                 f"strictest threshold {strictest:.6f} for {n_tests} tests. "
+                 f"No layer can be reported significant however strong the "
+                 f"signal, so a negative result here says nothing about the "
+                 f"data. Use at least {need} permutations."),
+    }
+
+
+
 # ---------------------------------------------------------------------------
 # Activation collection
 # ---------------------------------------------------------------------------
@@ -205,7 +257,7 @@ def probe_layer(acts: torch.Tensor, labels: torch.Tensor, *,
                 layer: str = "?", test_fraction: float = 0.3,
                 weight_decay: float = 1e-3, steps: int = 200, seed: int = 0,
                 random_model_acts: torch.Tensor | None = None,
-                shuffle_repeats: int = 20,
+                shuffle_repeats: int = DEFAULT_PERMUTATIONS,
                 project_dim: int | None = None) -> ProbeResult:
     """Fit a linear probe and its controls on one layer's activations.
 
@@ -372,6 +424,7 @@ def probe_layer(acts: torch.Tensor, labels: torch.Tensor, *,
                   "permutation_p": perm_p,
                   "permutations": len(shuffled),
                   "smallest_attainable_p": perm_floor,
+                  "permutation_grid": f"p is a multiple of 1/{len(shuffled) + 1}",
                   "margin_over_shuffled": margin_shuffle,
                   "margin_over_majority": margin_majority,
                   "shuffled_runs": shuffled,
@@ -404,6 +457,9 @@ def probe_sweep(model, token_ids, labels, *, random_model=None, pool="last",
     # difference between a depth profile and a lottery.
     alpha = 0.05
     tested = [r for r in results if r["measured"].get("permutation_p") is not None]
+    n_perm = (tested[0]["measured"]["permutations"] if tested
+              else kw.get("shuffle_repeats", DEFAULT_PERMUTATIONS))
+    resolution = resolution_check(n_perm, max(1, len(tested)), alpha)
     order = sorted(range(len(tested)),
                    key=lambda i: tested[i]["measured"]["permutation_p"])
     m = len(tested)
@@ -436,12 +492,15 @@ def probe_sweep(model, token_ids, labels, *, random_model=None, pool="last",
         "inconclusive_layers": [r["layer"] for r in inconclusive],
         "layers_tested": m,
         "holm_alpha": alpha,
+        "resolution": resolution,
         "class_counts": balance,
         "class_skew": skew,
         "decodable_layers": [r["layer"] for r in informative],
         "best_layer": (max(informative, key=lambda r: r["test_accuracy"])["layer"]
                        if informative else None),
         "summary": (
+            resolution["note"] + " "
+            if not resolution["sufficient"] else "") + (
             f"INCONCLUSIVE: {len(inconclusive)}/{len(results)} layers are in the "
             f"n <= d+1 regime where any labelling separates. This run measured "
             f"probe capacity, not the representation. More examples are needed "

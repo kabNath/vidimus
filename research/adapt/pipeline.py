@@ -621,6 +621,105 @@ def cmd_b5(args) -> int:
     return 0
 
 
+def cmd_rebaseline(args) -> int:
+    """Recompute the majority baseline on an existing B4 run. No training.
+
+    The original B4 receipt is NEVER modified: it is read, its signature is
+    left intact, and the recomputation lands in b4_baseline.json beside it.
+    Rewriting a signed receipt in place would destroy the record of what was
+    actually attested, which is the opposite of what this project is for -- an
+    audit trail that can be edited to agree with a later correction is not an
+    audit trail.
+
+    The same stratified sample is reproduced from the same seed and
+    --score-items, so the recomputed baseline is measured on EXACTLY the items
+    the models were scored on. If either differs from the original run the
+    comparison would be against a different sample, and the stage refuses.
+    """
+    out = Path(args.out)
+    b4 = out / "b4.json"
+    if not b4.exists():
+        die(f"no b4.json in {out}: nothing to rebaseline")
+    original = json.loads(b4.read_text())
+    orig_digest = hashlib.sha256(b4.read_bytes()).hexdigest()
+
+    train_ex = _load_examples(out / "tasks_train.jsonl")
+    val_ex = _load_examples(out / "tasks_val.jsonl")
+    from research.adapt.data import stratified_sample
+    from research.adapt.phases import baseline_pair
+
+    scored_val, strat = stratified_sample(val_ex, args.score_items,
+                                          seed=args.seed)
+    prev = (original.get("metrics", {}).get("majority_baseline", {})
+            .get("_overall", {}))
+    if prev.get("n") and prev["n"] != len(scored_val):
+        die(f"the original baseline was measured on {prev['n']} items and this "
+            f"sample has {len(scored_val)}. Pass the --score-items and --seed "
+            f"the original run used; a baseline on a different sample is not a "
+            f"correction of this one.")
+
+    baselines = baseline_pair(scored_val, train_ex)
+    honest = baselines["honest_fitted_on_train"]["_overall"]
+    oracle = baselines["oracle_on_eval_labels"]["_overall"]
+
+    # Re-gate every arm against the corrected baseline, from the recorded
+    # accuracies. No model is loaded and nothing is re-scored: the arms'
+    # results are what they were.
+    arms = original.get("metrics", {}).get("arms", {})
+    regated = {}
+    for name, arm in arms.items():
+        acc = arm.get("val_after", {}).get("_overall", {})
+        if not acc:
+            continue
+        regated[name] = {
+            "accuracy": acc.get("accuracy"),
+            "ci95": acc.get("ci95"),
+            "beats_honest_baseline": bool(
+                acc.get("ci95", [0, 0])[0] > honest["ci95"][1]),
+            "beats_oracle_baseline": bool(
+                acc.get("ci95", [0, 0])[0] > oracle["ci95"][1]),
+        }
+
+    record = {
+        "schema": "vidimus.b4-baseline-recomputation.v1",
+        "original_receipt": {"path": str(b4), "sha256": orig_digest,
+                             "unmodified": True},
+        "sample": {"n": len(scored_val), "seed": args.seed,
+                   "score_items": args.score_items, "strata": strat},
+        "baselines": baselines,
+        "arms_regated": regated,
+        "changed": {
+            "oracle_accuracy": oracle.get("accuracy"),
+            "honest_accuracy": honest.get("accuracy"),
+            "hindsight_gap": baselines["hindsight_gap"],
+        },
+        "attests": ["the baseline was recomputed on the same sample, with the "
+                    "rule fitted on the training split",
+                    "the original b4.json was read and not modified"],
+        "does_not_attest": ["that any arm's accuracy changed -- no model was "
+                            "loaded and nothing was re-scored",
+                            "that the arms are separable from one another: "
+                            "that needs the paired comparison, not a baseline"],
+        "issued_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    kp, manifest = ensure_signing_key()
+    write_trusted_keys(manifest, WORK / "trusted-keys.json")
+    (out / "b4_baseline.json").write_text(
+        json.dumps(sign_payload(kp, record), indent=2))
+
+    after = hashlib.sha256(b4.read_bytes()).hexdigest()
+    if after != orig_digest:
+        die("b4.json changed during rebaselining; this must never happen")
+
+    log(f"rebaseline: oracle {oracle['accuracy']:.4f} -> honest "
+        f"{honest['accuracy']:.4f} (hindsight {baselines['hindsight_gap']:+.4f}) "
+        f"on {len(scored_val)} items")
+    beat = [n for n, r in regated.items() if r["beats_honest_baseline"]]
+    log(f"  arms clearing the honest baseline: {beat or 'none'}")
+    log(f"  b4.json unmodified ({orig_digest[:16]}...)")
+    return 0
+
+
 def cmd_attest(args) -> int:
     out = Path(args.out)
     kp, manifest = ensure_signing_key()
@@ -650,6 +749,8 @@ def cmd_attest(args) -> int:
 
 
 ORDER = ["prepare", "b3", "b4", "b5", "attest"]
+# rebaseline is deliberately NOT in ORDER: it is a correction applied to a
+# finished run, never a step of one.
 
 
 def _preserved(out: Path, stage: str) -> bool:
@@ -708,7 +809,8 @@ def cmd_all(args) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("stage", choices=["prepare", "b3", "b4", "b5", "attest", "all"])
+    ap.add_argument("stage", choices=["prepare", "b3", "b4", "b5", "attest",
+                                      "rebaseline", "all"])
     ap.add_argument("--base-run", required=True)
     ap.add_argument("--out", default=str(WORK / "adapt" / "current"))
     ap.add_argument("--data-dir", default=str(WORK / "data"))
@@ -743,7 +845,8 @@ def main() -> int:
     args = ap.parse_args()
     Path(args.out).mkdir(parents=True, exist_ok=True)
     return {"prepare": cmd_prepare, "b3": cmd_b3, "b4": cmd_b4, "b5": cmd_b5,
-            "attest": cmd_attest, "all": cmd_all}[args.stage](args)
+            "attest": cmd_attest, "rebaseline": cmd_rebaseline,
+            "all": cmd_all}[args.stage](args)
 
 
 if __name__ == "__main__":

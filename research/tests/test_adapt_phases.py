@@ -111,3 +111,65 @@ def test_score_model_records_per_item_outcomes_in_order():
     out = score_model(lambda e: e.target, ev)
     assert out["_per_item"] == [True, True, True]
     assert len(out["_per_item"]) == len(ev)
+
+
+# ---------------------------------------------------------------------------
+# Rebaselining a finished run without touching its receipt
+# ---------------------------------------------------------------------------
+def test_rebaseline_is_not_a_pipeline_stage():
+    """It is a correction applied to a finished run, never a step of one:
+    putting it in ORDER would make `all` silently rewrite baselines."""
+    from research.adapt.pipeline import ORDER
+    assert "rebaseline" not in ORDER
+
+
+def test_rebaseline_refuses_a_different_sample_size(tmp_path, monkeypatch):
+    """A baseline measured on another sample is not a correction of this one."""
+    import json
+    from research.adapt import pipeline as P
+
+    out = tmp_path / "run"
+    out.mkdir()
+    (out / "b4.json").write_text(json.dumps({
+        "metrics": {"majority_baseline": {"_overall": {"n": 200}}, "arms": {}}}))
+    for name in ("tasks_train.jsonl", "tasks_val.jsonl"):
+        (out / name).write_text("".join(
+            json.dumps({"task": "t1", "prompt": "p", "target": "no",
+                        "verifier": "exact_match"}) + "\n" for _ in range(40)))
+
+    run_dir = str(out)
+
+    class Args:
+        out = run_dir
+        score_items = 10          # deliberately not 200
+        seed = 0
+
+    calls = []
+    monkeypatch.setattr(P, "die",
+                        lambda msg, code=1: calls.append(msg) or (_ for _ in ()).throw(SystemExit(code)))
+    with pytest.raises(SystemExit):
+        P.cmd_rebaseline(Args())
+    assert any("is not a correction of this one" in c for c in calls)
+
+
+def test_rebaseline_states_what_it_does_not_attest():
+    """No model is loaded and nothing is re-scored, so no arm's accuracy can
+    have changed -- a receipt that did not say so would invite the opposite
+    reading."""
+    import inspect
+    from research.adapt import pipeline as P
+    src = inspect.getsource(P.cmd_rebaseline)
+    assert "no model was \"\n                            \"loaded" in src or \
+           "no model was" in src
+    assert "original b4.json was read and not modified" in src
+    assert '"unmodified": True' in src
+
+
+def test_rebaseline_verifies_the_original_digest_after_writing():
+    """Reading a receipt and claiming it is unmodified is not the same as
+    checking."""
+    import inspect
+    from research.adapt import pipeline as P
+    src = inspect.getsource(P.cmd_rebaseline)
+    assert src.count("orig_digest") >= 3
+    assert "changed during rebaselining" in src
