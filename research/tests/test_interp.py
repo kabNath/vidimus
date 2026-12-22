@@ -323,3 +323,112 @@ def test_class_skew_is_surfaced(model, labelled):
     out = probe_sweep(model, ids, skewed)
     assert out["class_skew"] > 0.8
     assert out["class_counts"] == [108.0, 12.0]
+
+
+# ---------------------------------------------------------------------------
+# Clearing the capacity bound by reducing d
+# ---------------------------------------------------------------------------
+def test_projection_clears_the_capacity_bound_at_the_real_shape():
+    """The real run: 395 examples at d=768 gives n_train=277 against a bound
+    of 769. Escaping by sample size needs ~1,100 examples; projecting the
+    residual stream clears it with the examples already collected."""
+    torch.manual_seed(0)
+    acts = torch.randn(395, 768)
+    labels = torch.zeros(395, dtype=torch.long)
+    labels[:150] = 1
+    acts[:150, :5] += 1.2
+
+    unprojected = probe_layer(acts, labels)
+    assert unprojected.verdict.startswith("INCONCLUSIVE (capacity)")
+
+    projected = probe_layer(acts, labels, project_dim=64)
+    assert projected.d == 64
+    assert not projected.verdict.startswith("INCONCLUSIVE (capacity)")
+    assert projected.test_accuracy > projected.shuffled_test_accuracy
+
+
+def test_the_projection_basis_is_fitted_on_train_only():
+    """Fitting it on all the activations leaks the test set into the probe,
+    and does so in a way the shuffled control cannot detect."""
+    import inspect
+    from research.interp import probes
+    src = inspect.getsource(probes.probe_layer)
+    assert "xt = z[tr_idx]" in src
+    assert "full_matrices=False" in src
+    assert "torch.linalg.svd(xt - xt.mean(0)" in src
+
+
+def test_a_projection_records_what_it_discarded():
+    torch.manual_seed(0)
+    acts = torch.randn(200, 128)
+    labels = torch.zeros(200, dtype=torch.long)
+    labels[:100] = 1
+    r = probe_layer(acts, labels, project_dim=16)
+    proj = r.measured["projection"]
+    assert proj["from_dim"] == 128 and proj["to_dim"] == 16
+    assert 0.0 < proj["variance_retained"] <= 1.0
+    assert "weaker than not in the representation" in (r.capacity_warning or ""), (
+        "the projection note must APPEND to any capacity warning, not replace it")
+
+
+def test_a_projection_that_reduces_nothing_is_refused():
+    acts = torch.randn(100, 32)
+    labels = torch.zeros(100, dtype=torch.long)
+    labels[:50] = 1
+    with pytest.raises(ValueError, match="clears nothing"):
+        probe_layer(acts, labels, project_dim=32)
+    with pytest.raises(ValueError, match="must be >= 1"):
+        probe_layer(acts, labels, project_dim=0)
+
+
+def test_the_shuffled_control_is_a_permutation_test_not_a_fixed_margin():
+    """The first version called a 0.05 gap over the shuffled mean
+    informative. That threshold has no standard error behind it: at n_test=118
+    the standard error of an accuracy near 0.5 is about 0.046, and pure noise
+    at d=64 produced a 0.11 margin that was reported as DECODABLE."""
+    torch.manual_seed(0)
+    acts = torch.randn(300, 128)
+    labels = torch.zeros(300, dtype=torch.long)
+    labels[:150] = 1
+    r = probe_layer(acts, labels, project_dim=32)
+    m = r.measured
+    assert m["permutations"] >= 20, (
+        "the smallest attainable p is 1/(B+1), so fewer than 20 permutations "
+        "can never reach 0.05 however clean the signal")
+    assert m["smallest_attainable_p"] == pytest.approx(1 / (m["permutations"] + 1))
+    assert 0 < m["permutation_p"] <= 1
+
+
+def test_the_noise_false_positive_rate_is_near_the_nominal_alpha():
+    """Measured rather than assumed: a single unlucky draw is not a bug, and
+    a rate far above alpha would be."""
+    decodable, trials = 0, 8
+    for seed in range(trials):
+        torch.manual_seed(100 + seed)
+        acts = torch.randn(300, 512)
+        g = torch.Generator().manual_seed(500 + seed)
+        noise = torch.randint(0, 2, (300,), generator=g)
+        r = probe_layer(acts, noise, project_dim=32, seed=seed)
+        decodable += r.verdict.startswith("DECODABLE")
+    assert decodable <= 2, (
+        f"{decodable}/{trials} pure-noise probes called decodable; at "
+        f"alpha=0.05 that rate should be near zero at this trial count")
+
+
+def test_a_sweep_corrects_across_its_layers():
+    """Twelve per-layer tests at alpha=0.05 expect about one 'decodable'
+    layer from noise alone; correcting the family is the difference between a
+    depth profile and a lottery."""
+    torch.manual_seed(0)
+    p = Preset(n_layer=12, n_head=4, n_embd=128, block_size=32, vocab_size=128)
+    model = TinyGPT(p).eval()
+    g = torch.Generator().manual_seed(7)
+    ids = torch.randint(1, 128, (300, 16), generator=g)
+    noise = torch.randint(0, 2, (300,), generator=g)
+    out = probe_sweep(model, ids, noise, project_dim=32)
+    assert out["layers_tested"] == 12
+    assert out["holm_alpha"] == 0.05
+    assert out["decodable_layers"] == []
+    for r in out["layers"]:
+        if r["measured"].get("permutation_p") is not None:
+            assert "holm_threshold" in r["measured"]

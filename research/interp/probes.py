@@ -205,7 +205,8 @@ def probe_layer(acts: torch.Tensor, labels: torch.Tensor, *,
                 layer: str = "?", test_fraction: float = 0.3,
                 weight_decay: float = 1e-3, steps: int = 200, seed: int = 0,
                 random_model_acts: torch.Tensor | None = None,
-                shuffle_repeats: int = 5) -> ProbeResult:
+                shuffle_repeats: int = 20,
+                project_dim: int | None = None) -> ProbeResult:
     """Fit a linear probe and its controls on one layer's activations.
 
     The controls run with the identical pipeline -- same split, same solver,
@@ -231,6 +232,34 @@ def probe_layer(acts: torch.Tensor, labels: torch.Tensor, *,
     # the kind that makes a control look clean.
     mu, sd = acts[tr_idx].mean(0), acts[tr_idx].std(0).clamp(min=1e-6)
     z = (acts - mu) / sd
+
+    # Optional projection. The capacity bound is on n against d, so reducing d
+    # clears it without more labelling: at d=768 a 395-example probe is inside
+    # the regime where any labelling separates, and 1,100 examples would be
+    # needed to escape it by sample size alone. The basis is fitted on the
+    # TRAINING split only -- fitting it on all the activations would leak the
+    # test set into the probe, the same error the scaler avoids, and it would
+    # do so in a way the shuffled control cannot detect.
+    projection = None
+    if project_dim is not None:
+        if project_dim < 1:
+            raise ValueError(f"project_dim must be >= 1, got {project_dim}")
+        if project_dim >= z.shape[1]:
+            raise ValueError(
+                f"project_dim={project_dim} does not reduce d={z.shape[1]}; "
+                f"a projection that keeps every direction clears nothing.")
+        xt = z[tr_idx]
+        # Economy SVD of the TRAIN block only.
+        _, svals, v = torch.linalg.svd(xt - xt.mean(0), full_matrices=False)
+        basis = v[:project_dim].T
+        kept = float((svals[:project_dim] ** 2).sum()
+                     / (svals ** 2).sum().clamp(min=1e-12))
+        z = z @ basis
+        projection = {"method": "PCA (SVD) fitted on the training split only",
+                      "from_dim": int(basis.shape[0]),
+                      "to_dim": int(project_dim),
+                      "variance_retained": round(kept, 4)}
+        d = project_dim
     x_tr, y_tr = z[tr_idx], labels[tr_idx]
     x_te, y_te = z[te_idx], labels[te_idx]
 
@@ -238,8 +267,19 @@ def probe_layer(acts: torch.Tensor, labels: torch.Tensor, *,
         x_tr, y_tr, x_te, y_te, n_classes=n_classes,
         weight_decay=weight_decay, steps=steps, lr=0.0, seed=seed)
 
-    # Control 1: the same probe on shuffled labels, averaged over repeats so a
-    # single lucky permutation does not set the floor.
+    # Control 1: a PERMUTATION TEST, not a fixed margin.
+    #
+    # The first version compared the probe's accuracy to the mean of five
+    # shuffled refits and called a gap above 0.05 informative. That threshold
+    # has no standard error behind it: at n_test=118 the standard error of an
+    # accuracy near 0.5 is about 0.046, so a 0.11 margin is roughly two of
+    # them -- and a test on PURE NOISE at d=64 produced exactly that, 0.593
+    # against 0.483, and was reported as DECODABLE. The null distribution has
+    # to come from the permutations themselves.
+    #
+    # 20 permutations is the floor for a one-sided p below 0.05: the smallest
+    # attainable p is 1/(B+1), so five repeats could never reach it however
+    # clean the signal.
     shuffled = []
     for r in range(shuffle_repeats):
         gs = torch.Generator().manual_seed(seed + 1000 + r)
@@ -249,6 +289,12 @@ def probe_layer(acts: torch.Tensor, labels: torch.Tensor, *,
             weight_decay=weight_decay, steps=steps, lr=0.0, seed=seed)
         shuffled.append(s_te)
     shuf_acc = sum(shuffled) / len(shuffled)
+    # One-sided permutation p-value with the observed statistic included in
+    # the null, which keeps it valid (Phipson & Smyth 2010): omitting it can
+    # report p=0, which no finite permutation test can support.
+    n_ge = sum(1 for v in shuffled if v >= test_acc)
+    perm_p = (1 + n_ge) / (1 + len(shuffled))
+    perm_floor = 1 / (1 + len(shuffled))
 
     # Control 2: the same probe on an untrained model of the same shape.
     rand_acc = None
@@ -264,6 +310,13 @@ def probe_layer(acts: torch.Tensor, labels: torch.Tensor, *,
     majority = (counts.max() / counts.sum()).item()
 
     warning = separability_warning(len(tr_idx), d)
+    if projection is not None:
+        proj_note = (f"projected {projection['from_dim']} -> {projection['to_dim']} "
+                   f"dimensions, retaining {projection['variance_retained']:.1%} "
+                   f"of the training variance; the probe now reads a subspace, "
+                     f"so a negative result means the property is not in THAT "
+                     f"subspace, which is weaker than not in the representation")
+        warning = f"{warning} {proj_note}" if warning else proj_note
     margin_shuffle = test_acc - shuf_acc
     margin_majority = test_acc - majority
 
@@ -286,18 +339,23 @@ def probe_layer(acts: torch.Tensor, labels: torch.Tensor, *,
     elif margin_majority <= 0:
         verdict = ("NOT DECODABLE: the probe does not beat always answering the "
                    "majority class. Nothing is read off this layer.")
-    elif margin_shuffle <= 0.05:
-        verdict = (f"UNINFORMATIVE: the probe scores {test_acc:.3f} but the same "
-                   f"probe on shuffled labels scores {shuf_acc:.3f}. The margin "
-                   f"({margin_shuffle:+.3f}) is within what this pipeline reaches "
-                   f"on noise, so this is probe capacity, not representation.")
+    elif perm_p > 0.05:
+        verdict = (f"UNINFORMATIVE: probe {test_acc:.3f} against a shuffled-label "
+                   f"null of {shuf_acc:.3f} over {len(shuffled)} permutations, "
+                   f"one-sided p={perm_p:.3f}. The score is within what this "
+                   f"pipeline reaches on permuted labels, so it is probe "
+                   f"capacity, not representation."
+                   + (f" (The smallest p attainable with {len(shuffled)} "
+                      f"permutations is {perm_floor:.3f}.)"
+                      if perm_p <= perm_floor * 2 else ""))
     elif rand_acc is not None and test_acc - rand_acc <= 0.05:
         verdict = (f"NOT ATTRIBUTABLE TO TRAINING: {test_acc:.3f} on the trained "
                    f"model vs {rand_acc:.3f} on an untrained one of the same "
                    f"shape. A linear map reads this off a random projection of "
                    f"the inputs too.")
     else:
-        verdict = (f"DECODABLE: {test_acc:.3f} vs {shuf_acc:.3f} shuffled, "
+        verdict = (f"DECODABLE: {test_acc:.3f} vs {shuf_acc:.3f} shuffled "
+                   f"(permutation p={perm_p:.3f}, {len(shuffled)} draws), "
                    f"{majority:.3f} majority"
                    + (f", {rand_acc:.3f} untrained" if rand_acc is not None else "")
                    + ". The property is linearly present in this layer. This "
@@ -310,7 +368,11 @@ def probe_layer(acts: torch.Tensor, labels: torch.Tensor, *,
         train_accuracy=train_acc, test_accuracy=test_acc,
         shuffled_test_accuracy=shuf_acc, random_model_test_accuracy=rand_acc,
         capacity_warning=warning, verdict=verdict,
-        measured={"margin_over_shuffled": margin_shuffle,
+        measured={"projection": projection,
+                  "permutation_p": perm_p,
+                  "permutations": len(shuffled),
+                  "smallest_attainable_p": perm_floor,
+                  "margin_over_shuffled": margin_shuffle,
                   "margin_over_majority": margin_majority,
                   "shuffled_runs": shuffled,
                   "train_test_gap": train_acc - test_acc,
@@ -318,7 +380,7 @@ def probe_layer(acts: torch.Tensor, labels: torch.Tensor, *,
 
 
 def probe_sweep(model, token_ids, labels, *, random_model=None, pool="last",
-                **kw) -> dict:
+                project_dim: int | None = None, **kw) -> dict:
     """Probe every layer and report the depth profile.
 
     The profile is the interesting object: a property that becomes decodable
@@ -331,8 +393,37 @@ def probe_sweep(model, token_ids, labels, *, random_model=None, pool="last",
     results = []
     for name in sorted(acts, key=lambda s: int(s.removeprefix("block"))):
         results.append(probe_layer(
-            acts[name], labels, layer=name,
+            acts[name], labels, layer=name, project_dim=project_dim,
             random_model_acts=rand_acts.get(name), **kw).to_dict())
+
+    # HOLM ACROSS THE LAYERS. Each layer's permutation test is valid on its
+    # own -- measured on pure noise it called 1 of 12 trials decodable, with
+    # p-values spread over [0,1], which is the nominal rate. But a 12-layer
+    # sweep runs twelve of them, so at alpha=0.05 roughly one layer per sweep
+    # comes back "decodable" from noise alone. Correcting the family is the
+    # difference between a depth profile and a lottery.
+    alpha = 0.05
+    tested = [r for r in results if r["measured"].get("permutation_p") is not None]
+    order = sorted(range(len(tested)),
+                   key=lambda i: tested[i]["measured"]["permutation_p"])
+    m = len(tested)
+    still = True
+    for rank, idx in enumerate(order):
+        thr = alpha / (m - rank)
+        tested[idx]["measured"]["holm_threshold"] = round(thr, 6)
+        p_i = tested[idx]["measured"]["permutation_p"]
+        if still and p_i <= thr and tested[idx]["verdict"].startswith("DECODABLE"):
+            tested[idx]["measured"]["significant_holm"] = True
+        else:
+            still = False
+            tested[idx]["measured"]["significant_holm"] = False
+            if tested[idx]["verdict"].startswith("DECODABLE"):
+                tested[idx]["verdict"] = (
+                    f"NOT SIGNIFICANT AFTER CORRECTION: permutation "
+                    f"p={p_i:.3f} does not clear the Holm threshold "
+                    f"{thr:.4f} for {m} layers tested. The uncorrected "
+                    f"verdict was DECODABLE; across a sweep that is what "
+                    f"noise produces about once per {int(1/alpha)} layers.")
 
     informative = [r for r in results if r["verdict"].startswith("DECODABLE")]
     inconclusive = [r for r in results if r["verdict"].startswith("INCONCLUSIVE")]
@@ -343,6 +434,8 @@ def probe_sweep(model, token_ids, labels, *, random_model=None, pool="last",
         "pool": pool,
         "n_examples": len(token_ids),
         "inconclusive_layers": [r["layer"] for r in inconclusive],
+        "layers_tested": m,
+        "holm_alpha": alpha,
         "class_counts": balance,
         "class_skew": skew,
         "decodable_layers": [r["layer"] for r in informative],

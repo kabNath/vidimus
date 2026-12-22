@@ -108,7 +108,9 @@ def cmd_probe(args) -> int:
     log(f"probing {len(kept)} examples, d={preset.n_embd}, "
         f"{preset.n_layer} layers")
     result = probe_sweep(model, ids, labels, random_model=untrained,
-                         pool=args.pool, seed=args.seed)
+                         pool=args.pool, seed=args.seed,
+                         project_dim=args.project_dim,
+                         shuffle_repeats=args.permutations)
     result["label"] = {"property": "target is affirmative", **label_info,
                        "n_examples": len(kept)}
     result["model"] = {"n_layer": preset.n_layer, "n_embd": preset.n_embd,
@@ -267,6 +269,18 @@ def main() -> int:
     ap.add_argument("--out", default=str(WORK / "interp"))
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--pool", default="last", choices=["last", "mean"])
+    ap.add_argument("--project-dim", type=int, default=None,
+                    help="project the residual stream to this many PCA "
+                         "dimensions, fitted on the training split only. The "
+                         "capacity bound is n against d, so at d=768 a "
+                         "395-example probe is inside the regime where any "
+                         "labelling separates; escaping by sample size needs "
+                         "about 1100 examples, projecting clears it with the "
+                         "examples already collected.")
+    ap.add_argument("--permutations", type=int, default=20,
+                    help="shuffled-label refits for the permutation test. The "
+                         "smallest attainable p is 1/(B+1), so below 20 the "
+                         "test can never reach 0.05.")
     ap.add_argument("--max-length", type=int, default=256)
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--n-sequences", type=int, default=64)

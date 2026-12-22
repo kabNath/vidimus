@@ -55,15 +55,31 @@ class SpyModel(nn.Module):
 # The regression, catchable without a GPU
 # ---------------------------------------------------------------------------
 def test_probe_tokens_follow_the_model_device_without_cuda():
-    """Uses `meta` so the assertion is meaningful on a CPU-only machine."""
-    a, b = SpyModel("meta"), SpyModel("meta")
-    assert _model_device(a).type == "meta"
+    """The property under test is unchanged; the assertion moved.
+
+    equivalent_to now delegates to compare_implementations, which casts the
+    models to float64 and back -- a `meta` model cannot be cast, so the old
+    fixture no longer reaches the comparison. The device-following behaviour
+    is still what matters and is still asserted, now against the comparison
+    that actually runs.
+    """
+    a, b = SpyModel("cpu"), SpyModel("cpu")
+    assert _model_device(a).type == "cpu"
     equivalent_to(a, b, vocab=16, context=8)
     assert a.seen, "the model was never called"
     for d in a.seen + b.seen:
-        assert d.type == "meta", (
+        assert d.type == "cpu", (
             f"probe tokens were built on {d}, not on the model's device. "
             f"This is the mismatch that reached the server.")
+
+
+def test_mismatched_devices_are_refused_before_any_cast():
+    """The float64 path must not paper over a device mismatch: the refusal
+    has to come first, or the cast raises an obscure error instead."""
+    a, b = SpyModel("cpu"), SpyModel("meta")
+    with pytest.raises(ValueError) as e:
+        equivalent_to(a, b, vocab=16, context=8)
+    assert "cpu" in str(e.value) and "meta" in str(e.value)
 
 
 def test_model_device_falls_back_to_buffers():
@@ -74,19 +90,23 @@ def test_model_device_falls_back_to_buffers():
     assert _model_device(q).type == "cpu"
 
 
-def test_mismatched_models_are_refused_not_silently_moved():
-    a, b = SpyModel("cpu"), SpyModel("meta")
-    with pytest.raises(ValueError, match="different devices"):
-        equivalent_to(a, b, vocab=16, context=8)
+
 
 
 def test_probe_lengths_are_deduplicated():
-    """context=8 collapses the three lengths to one; a duplicate comparison
-    would quietly triple the work and report the same number."""
+    """context=8 collapses the requested lengths; a duplicate comparison
+    would quietly repeat the work and report the same number.
+
+    The call count is no longer one-per-length: the delegated comparison runs
+    each length twice, once in float64 to decide and once in float32 to
+    characterise. The deduplication property is asserted on the lengths
+    themselves, which is what it was ever about.
+    """
     a, b = SpyModel("cpu"), SpyModel("cpu")
     out = equivalent_to(a, b, vocab=16, context=8)
     assert out["lengths"] == sorted(set(out["lengths"]))
-    assert len(a.seen) == len(out["lengths"])
+    assert len(a.seen) == 2 * len(out["lengths"]), (
+        "expected one float64 and one float32 pass per length")
 
 
 def test_result_records_the_device_it_ran_on():
@@ -289,3 +309,72 @@ def test_every_check_reports_named_sub_criteria_where_it_has_them():
         assert c["criteria"], f"{name} reports no sub-criteria"
         for sub, body in c["criteria"].items():
             assert "passed" in body and body["detail"], f"{name}.{sub}"
+
+
+# ---------------------------------------------------------------------------
+# One numeric check, not two
+# ---------------------------------------------------------------------------
+def test_equivalent_to_decides_in_float64_not_against_a_float32_atol():
+    """B4 failed at 1.916e-05 and was fixed by a float64 gate in numerics.py.
+    equivalent_to kept its own float32 atol=1e-5, so B8's quantisation path
+    hit the SAME defect at 2.0146e-05 -- a solved problem, re-encountered
+    because the fix lived in one of two copies."""
+    import copy
+    from research.adapt.lora import equivalent_to, make_attention_adaptable
+    from research.adapt.numerics import FLOAT64_GATE
+    from research.benchmark.gpu_smoke_test import Preset, TinyGPT
+
+    torch.manual_seed(0)
+    p = Preset(n_layer=2, n_head=2, n_embd=64, block_size=64, vocab_size=128)
+    a = TinyGPT(p).eval()
+    b = copy.deepcopy(a)
+    make_attention_adaptable(a)
+    eq = equivalent_to(a, b, vocab=128, context=32)
+    assert eq["tolerance"] == FLOAT64_GATE
+    assert eq["tolerance_basis"] == "float64 relative difference"
+    assert eq["equivalent"] is True
+
+
+def test_equivalent_to_delegates_rather_than_reimplementing():
+    """Two divergent numeric checks is the defect; one is the fix."""
+    import inspect
+    from research.adapt import lora
+    src = inspect.getsource(lora.equivalent_to)
+    assert "compare_implementations" in src
+    # the old float32 pass test must be gone
+    assert "worst <= atol" not in src
+
+
+def test_a_supplied_atol_is_recorded_but_does_not_decide():
+    """Callers that passed atol keep working, and can see what the old check
+    would have concluded -- without it being the verdict."""
+    import copy
+    from research.adapt.lora import equivalent_to, make_attention_adaptable
+    from research.benchmark.gpu_smoke_test import Preset, TinyGPT
+
+    torch.manual_seed(0)
+    p = Preset(n_layer=2, n_head=2, n_embd=64, block_size=64, vocab_size=128)
+    a = TinyGPT(p).eval()
+    b = copy.deepcopy(a)
+    make_attention_adaptable(a)
+    eq = equivalent_to(a, b, vocab=128, context=32, atol=1e-9)
+    assert eq["legacy_float32_atol"] == 1e-9
+    assert "is not the pass threshold" in eq["legacy_note"]
+    # the float64 verdict stands whatever the legacy one says
+    assert eq["equivalent"] is True
+
+
+def test_a_real_divergence_is_still_caught():
+    """The gate must not pass two models that genuinely differ."""
+    import copy
+    from research.adapt.lora import equivalent_to
+    from research.benchmark.gpu_smoke_test import Preset, TinyGPT
+
+    torch.manual_seed(0)
+    p = Preset(n_layer=2, n_head=2, n_embd=64, block_size=64, vocab_size=128)
+    a = TinyGPT(p).eval()
+    b = copy.deepcopy(a)
+    with torch.no_grad():
+        b.blocks[0].mlp[0].weight.add_(0.01)   # a real change
+    eq = equivalent_to(a, b, vocab=128, context=32)
+    assert eq["equivalent"] is False

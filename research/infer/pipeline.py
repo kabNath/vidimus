@@ -96,22 +96,35 @@ def cmd_attest(args) -> int:
     out = Path(args.out)
     kp, manifest = ensure_signing_key()
     anchor = write_trusted_keys(manifest, WORK / "trusted-keys.json")
-    digests, devices = {}, set()
+    digests, per_receipt = {}, {}
     for name in ("b8_bench", "b8_quantise"):
         f = out / f"{name}.json"
         if f.exists():
             digests[name] = hashlib.sha256(f.read_bytes()).hexdigest()
-            devices.add(json.loads(f.read_text()).get("device", "?"))
+            per_receipt[name] = json.loads(f.read_text()).get("device", "?")
     if not digests:
         log("no B8 receipts to attest")
         return 1
-    on_gpu = any(d.startswith("cuda") for d in devices)
+
+    # PER RECEIPT, not per run. A resume can leave a GPU bench beside a CPU
+    # quantise comparison, and a single gpu_measured flag over the union would
+    # then claim GPU measurement for a receipt that never saw a GPU. The
+    # flag is true only when EVERY receipt was taken on one.
+    devices = set(per_receipt.values())
+    gpu_receipts = sorted(n for n, d in per_receipt.items()
+                          if d.startswith("cuda"))
+    cpu_receipts = sorted(n for n, d in per_receipt.items()
+                          if not d.startswith("cuda"))
+    on_gpu = bool(gpu_receipts) and not cpu_receipts
     body = {
         "schema": "vidimus.inference-benchmark.v1",
         "base_run": str(args.base_run),
         "receipt_digests": digests,
         "measured_on": sorted(devices),
+        "device_per_receipt": per_receipt,
         "gpu_measured": on_gpu,
+        "gpu_measured_receipts": gpu_receipts,
+        "cpu_measured_receipts": cpu_receipts,
         "key_registered_at": str(anchor),
         "attests": ["these receipts are the ones this run produced",
                     "the signing key was registered before this record",
@@ -121,14 +134,20 @@ def cmd_attest(args) -> int:
             "that a quantised variant preserves task accuracy -- only the "
             "measured perplexity on the validation shard is covered",
             "that the decode figures represent a cached implementation",
-        ] + ([] if on_gpu else [
-            "ANY GPU performance: these receipts are CPU-only"]),
+        ] + ([] if on_gpu else
+             [f"GPU performance for {cpu_receipts}: "
+              f"{'those receipts were taken on CPU' if gpu_receipts else 'these receipts are CPU-only'}"]
+             + ([f"a mixed run: {gpu_receipts} on GPU, {cpu_receipts} on CPU. "
+                 f"Read each figure against device_per_receipt, not against "
+                 f"this record as a whole"] if gpu_receipts else [])),
         "issued_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     signed = sign_payload(kp, body)
     (out / "inference.record.signed.json").write_text(json.dumps(signed, indent=2))
-    log(f"attest OK, {len(digests)} receipt(s) from {sorted(devices)}, "
-        f"gpu_measured={on_gpu}")
+    log(f"attest OK, {len(digests)} receipt(s): {per_receipt}, "
+        f"gpu_measured={on_gpu}"
+        + (f" (MIXED: {gpu_receipts} on GPU, {cpu_receipts} on CPU)"
+           if gpu_receipts and cpu_receipts else ""))
     return 0
 
 

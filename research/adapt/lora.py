@@ -344,8 +344,22 @@ def _model_device(model) -> torch.device:
 
 
 def equivalent_to(model_a, model_b, *, vocab: int, context: int,
-                  atol: float = 1e-5, seed: int = 0) -> dict:
+                  atol: float | None = None, seed: int = 0) -> dict:
     """Do two models produce the same logits on the same tokens?
+
+    DELEGATES to research.adapt.numerics.compare_implementations. This
+    function used to carry its own float32 comparison against atol=1e-5, which
+    is how the project ended up with TWO divergent numeric checks: B4's
+    1.916e-05 failure was fixed by moving to a float64 gate in numerics.py,
+    and this one kept the old threshold, so B8's quantisation path failed at
+    2.0146e-05 on exactly the same kind of rounding -- a defect already solved,
+    re-encountered because the fix lived in one of two copies.
+
+    A float32 difference of 2e-05 between two models that compute the same
+    function in a different order is rounding, not divergence. Raising the
+    tolerance would hide a real difference of 3e-05 just as effectively; the
+    float64 gate distinguishes the two instead of trading one error for the
+    other.
 
     Inputs are built on CPU under a CPU generator and then moved to the
     model's device. Generating on the device would make the probe tokens
@@ -357,23 +371,40 @@ def equivalent_to(model_a, model_b, *, vocab: int, context: int,
     left the tokens on CPU while the caller had already moved the models to
     CUDA, which raised a device mismatch the moment this ran on the GPU --
     invisible in CPU testing, and it reached the server.
+
+    `atol` is accepted for backwards compatibility and is NOT a pass
+    threshold: equivalence is decided in float64. When given, it is recorded
+    and the float32 gap is reported against it, so a caller that passed one
+    can see what it would have decided.
     """
-    dev_a, dev_b = _model_device(model_a), _model_device(model_b)
-    if dev_a != dev_b:
-        raise ValueError(
-            f"the two models are on different devices ({dev_a} and {dev_b}). "
-            f"Comparing them would move tensors implicitly and could hide a "
-            f"real difference behind a transfer; put both on one device "
-            f"first.")
-    g = torch.Generator().manual_seed(seed)           # CPU generator, always
-    worst = 0.0
-    lengths = sorted({context, max(2, context // 4), 8})
-    for length in lengths:
-        x = torch.randint(0, vocab, (2, length), generator=g).to(dev_a)
-        with torch.no_grad():
-            a = model_a.logits(x).float()
-            b = model_b.logits(x).float()
-        worst = max(worst, float((a - b).abs().max()))
-    return {"max_abs_logit_diff": worst, "tolerance": atol,
-            "equivalent": worst <= atol, "device": str(dev_a),
-            "lengths": lengths}
+    from research.adapt.numerics import FLOAT64_GATE, compare_implementations
+
+    report = compare_implementations(model_a, model_b, vocab=vocab,
+                                     context=context, seed=seed)
+    d = report.to_dict() if hasattr(report, "to_dict") else dict(report)
+    out = {
+        "max_abs_logit_diff": d.get("float32_max_abs_diff"),
+        "float64_rel": d.get("float64_max_rel_diff"),
+        "float64_abs": d.get("float64_max_abs_diff"),
+        "rounding_envelope": d.get("rounding_envelope"),
+        "argmax_agreement": d.get("argmax_agreement"),
+        "tolerance": FLOAT64_GATE,
+        "tolerance_basis": "float64 relative difference",
+        "equivalent": bool(d.get("equivalent")),
+        "device": d.get("device"),
+        "lengths": [pl.get("length") for pl in d.get("per_length", [])],
+        "verdict": d.get("verdict"),
+        "detail": d.get("detail"),
+        "report": d,
+    }
+    if atol is not None:
+        out["legacy_float32_atol"] = atol
+        out["legacy_float32_verdict"] = (
+            (out["max_abs_logit_diff"] or 0.0) <= atol)
+        out["legacy_note"] = (
+            f"atol={atol} was supplied but is not the pass threshold; "
+            f"equivalence is decided in float64. The float32 gap "
+            f"{out['max_abs_logit_diff']} would have been called "
+            f"{'equivalent' if out['legacy_float32_verdict'] else 'DIFFERENT'} "
+            f"by the old check.")
+    return out
