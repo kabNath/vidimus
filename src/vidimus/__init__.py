@@ -53,7 +53,7 @@ def __getattr__(name: str):
     if name == "compare_metrics":
         from vidimus.metrics import compare_many
         return compare_many
-    if name in ("metrics", "service"):
+    if name in ("metrics", "service", "observability", "optimize", "federate"):
         import importlib
         return importlib.import_module(f"vidimus.{name}")
     raise AttributeError(f"module 'vidimus' has no attribute {name!r}")
