@@ -395,10 +395,20 @@ def score_extraction(cases: list[ExtractionCase] | None = None) -> dict:
 
     out = score.to_dict()
     out["scope"] = [
-        "these are SYNTHETIC controlled sentences with known answers",
-        "they say nothing about extraction from real specification prose; "
-        "3GPP and O-RAN text is licence-restricted and no corpus ships here",
+        "NOT AN INDEPENDENT EVALUATION. These are synthetic sentences written "
+        "in this repository, ten of them alongside the extractor itself. They "
+        "are a regression set, not a sample of any specification.",
+        "they are NOT representative of 3GPP text: real clauses nest, "
+        "cross-reference, carry exceptions and define terms in ways no "
+        "controlled sentence here reproduces",
+        "3GPP and O-RAN prose is licence-restricted (recorded under B1), so "
+        "no corpus ships here and none was obtained",
         "no document was sent to any external service",
+        "FOUR QUANTITIES, NOT ONE: extraction accuracy (are the constraints "
+        "produced correct), coverage (how much of the text produced any), "
+        "abstention (how much was declined), and solver accuracy (30/30 on "
+        "hand-written specs). A single figure for any of them says nothing "
+        "about the others, and only the first three are measured here.",
     ]
     return out
 
