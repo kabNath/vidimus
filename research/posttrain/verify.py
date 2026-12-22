@@ -41,6 +41,7 @@ from typing import Any
 from vidimus.audit.canonical import canonicalize
 from vidimus.audit.signing import verify_hex
 from vidimus.audit.keys import public_key_from_hex
+from research.safe_load import load_checkpoint
 
 CHUNK = 1 << 20
 
@@ -222,7 +223,7 @@ def inspect_checkpoint(path: Path, *, expected_sha256: str | None = None) -> dic
         if not out["sha256_matches_expected"]:
             out["sha256_expected"] = expected_sha256
 
-    ck = torch.load(path, map_location="cpu", weights_only=False)
+    ck = load_checkpoint(path)
     out["keys"] = sorted(ck.keys())
     out["format_version"] = ck.get("format_version")
 

@@ -47,6 +47,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from research.safe_load import load_checkpoint as _safe_torch_load
 
 
 # ---------------------------------------------------------------------------
@@ -196,7 +197,7 @@ def load_checkpoint(path: Path, *, model, optimizer, stream: TokenStream,
     set_rng_state requires on the CPU, and load_state_dict copies into the
     destination parameters anyway.
     """
-    ck = torch.load(Path(path), map_location="cpu", weights_only=False)
+    ck = _safe_torch_load(Path(path))
     if ck.get("format_version") != 1:
         raise ValueError(f"unknown checkpoint format {ck.get('format_version')}")
     model.load_state_dict(ck["model"])

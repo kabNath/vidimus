@@ -18,6 +18,7 @@ import shutil
 import sys
 import time
 from pathlib import Path
+from research.safe_load import load_checkpoint
 
 WORK = Path(os.environ.get("AIB_WORK", "/mnt/d/ai-assurance-bench"))
 KEY_DIR = Path(os.environ.get("AIB_KEY_DIR", str(Path.home() / ".vidimus-keys")))
@@ -120,8 +121,7 @@ def load_base(base_run: Path, device):
     import torch
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from research.posttrain.pipeline import build_model_from_config
-    ck = torch.load(Path(base_run) / "checkpoint.pt", map_location="cpu",
-                    weights_only=False)
+    ck = load_checkpoint(Path(base_run) / "checkpoint.pt")
     cfg = ck.get("config") or {}
     vocab = cfg.get("vocab") or 16384
     model, preset = build_model_from_config(cfg, vocab)

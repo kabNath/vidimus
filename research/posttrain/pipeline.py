@@ -17,6 +17,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from research.safe_load import load_checkpoint
 
 WORK = Path(os.environ.get("AIB_WORK", "/mnt/d/ai-assurance-bench"))
 
@@ -150,8 +151,7 @@ def cmd_evaluate(args) -> int:
 
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model, preset = build_model_from_config(cfg, vocab)
-    ck = torch.load(run_dir / "checkpoint.pt", map_location="cpu",
-                    weights_only=False)
+    ck = load_checkpoint(run_dir / "checkpoint.pt")
     model.load_state_dict(ck["model"])
     model = model.to(dev).eval()
 
@@ -200,8 +200,7 @@ def cmd_generate(args) -> int:
 
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model, _ = build_model_from_config(cfg, vocab)
-    ck = torch.load(run_dir / "checkpoint.pt", map_location="cpu",
-                    weights_only=False)
+    ck = load_checkpoint(run_dir / "checkpoint.pt")
     model.load_state_dict(ck["model"])
     model = model.to(dev).eval()
     tok_path = data / f"tokenizer-{vocab}.json"
@@ -277,8 +276,7 @@ def cmd_export(args) -> int:
     vocab = cfg.get("vocab") or 16384
 
     model, preset = build_model_from_config(cfg, vocab)
-    ck = torch.load(run_dir / "checkpoint.pt", map_location="cpu",
-                    weights_only=False)
+    ck = load_checkpoint(run_dir / "checkpoint.pt")
     model.load_state_dict(ck["model"])
     model = model.eval()
 

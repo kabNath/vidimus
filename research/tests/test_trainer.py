@@ -325,3 +325,36 @@ def test_gradient_accumulation_averages_rather_than_sums(token_file, tmp_path):
     assert torch.allclose(single, accumulated, atol=1e-6), (
         "four accumulated steps on identical batches must equal one step, "
         "not four times it")
+
+
+def test_checkpoints_load_without_executing_the_file():
+    """torch.load(weights_only=False) unpickles arbitrary objects, so a
+    checkpoint file is executable code. Measured: this project's checkpoints
+    load fine in safe mode, so the unsafe flag bought nothing."""
+    import torch
+    from research.safe_load import load_checkpoint as safe_load
+    import tempfile, pathlib
+    with tempfile.TemporaryDirectory() as d:
+        p = pathlib.Path(d) / "c.pt"
+        torch.save({"model": {"w": torch.zeros(2)}, "config": {"a": 1},
+                    "format_version": 1}, p)
+        got = safe_load(p)
+        assert set(got) == {"model", "config", "format_version"}
+
+
+def test_trusting_the_pickle_path_requires_a_stated_reason():
+    """A fallback that quietly downgrades to arbitrary-code execution is the
+    same vulnerability with the warning removed."""
+    import pytest
+    from research.safe_load import load_checkpoint as safe_load
+    with pytest.raises(ValueError, match="requires a reason"):
+        safe_load("/nonexistent.pt", trust_pickle=True)
+
+
+def test_no_unsafe_torch_load_remains_in_the_tree():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parents[1]
+    offenders = [str(f.relative_to(root)) for f in root.rglob("*.py")
+                 if f.name != "safe_load.py"
+                 and "weights_only=False" in f.read_text()]
+    assert offenders == [], f"unsafe checkpoint loads remain in {offenders}"

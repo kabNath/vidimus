@@ -57,6 +57,7 @@ from pathlib import Path
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from research.safe_load import load_checkpoint
 
 # ---------------------------------------------------------------------------
 # Peak compute references.
@@ -546,7 +547,7 @@ def _replay_once(path: Path, p: Preset, device: torch.device, m: int,
     # loading them straight onto CUDA makes restoration raise. Weights and
     # optimiser state are moved by load_state_dict, which copies into the
     # destination parameters, so nothing is lost by staging through the CPU.
-    ck = torch.load(path, map_location="cpu", weights_only=False)
+    ck = load_checkpoint(path)
     load_s = time.perf_counter() - t0
     m2 = TinyGPT(Preset(**ck["preset"])).to(device).train()
     m2.load_state_dict(ck["model"])          # copies CPU tensors into device params
