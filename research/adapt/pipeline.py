@@ -327,8 +327,26 @@ def cmd_b4(args) -> int:
     vocab = cfg.get("vocab") or 16384
     tok = Tokenizer.from_file(str(data / f"tokenizer-{vocab}.json"))
 
-    majority = majority_baseline(val_ex)
-    log(f"majority-class baseline on val: {majority['_overall']}")
+    # The baseline must be computed on exactly the items the models are
+    # scored on. A baseline over 743 examples compared against a model over
+    # 200 is not a comparison: the two numbers describe different samples,
+    # and their confidence intervals are not commensurable.
+    scored_val = val_ex[: args.score_items]
+    majority = majority_baseline(scored_val)
+    log(f"majority-class baseline on the SAME {len(scored_val)} items: "
+        f"{majority['_overall']}")
+
+    # Sanity gate. A zero score means nothing until these pass.
+    from research.adapt.sanity import (check_scorer_can_score,
+                                       check_scorer_rejects_wrong_answers,
+                                       run_all)
+    pre = run_all([check_scorer_can_score(scored_val),
+                   check_scorer_rejects_wrong_answers(scored_val)])
+    for c in pre["checks"]:
+        log(f"  sanity {c['name']:26s} {'PASS' if c['passed'] else 'FAIL'}: "
+            f"{c['detail']}")
+    if not pre["passed"]:
+        die(pre["verdict"])
 
     arms = {}
     for arm, run_dir in (("without_cpt", Path(args.base_run)),
@@ -343,11 +361,21 @@ def cmd_b4(args) -> int:
             if method in ("lora", "qlora"):
                 ref = copy.deepcopy(model)
                 rep = make_attention_adaptable(model)
-                eq = equivalent_to(ref, model, vocab=vocab,
-                                   context=min(64, preset.block_size))
-                if not eq["equivalent"]:
-                    die(f"{name}: making attention adaptable changed the "
-                        f"model by {eq['max_abs_logit_diff']:.3e}")
+                # float64 decides equivalence. A fixed float32 tolerance
+                # cannot tell rounding from divergence, and raising it to
+                # make a run pass would establish nothing.
+                from research.adapt.numerics import compare_implementations
+                eqr = compare_implementations(
+                    ref, model, vocab=vocab,
+                    context=min(64, preset.block_size),
+                    label_a="original", label_b="adaptable")
+                eq = eqr.to_dict()
+                log(f"  equivalence: {eqr.verdict}")
+                log(f"    float64 {eqr.float64_max_rel_diff:.3e} rel, "
+                    f"float32 {eqr.float32_max_abs_diff:.3e} abs, "
+                    f"argmax agreement {eqr.argmax_agreement:.4f}")
+                if not eqr.equivalent:
+                    die(f"{name}: {eqr.verdict}. {eqr.detail}")
                 info = apply_lora(model, r=args.lora_rank,
                                   alpha=2 * args.lora_rank,
                                   quantise_base=(method == "qlora"))
@@ -360,7 +388,7 @@ def cmd_b4(args) -> int:
             before = score_model(
                 lambda e: greedy_answer(model, tok, dev, e.prompt,
                                         context=preset.block_size),
-                val_ex[: args.score_items])
+                scored_val)
             log(f"  val before: {before['_overall']}")
 
             with CostMeter(dev) as meter:
@@ -373,7 +401,7 @@ def cmd_b4(args) -> int:
             after = score_model(
                 lambda e: greedy_answer(model, tok, dev, e.prompt,
                                         context=preset.block_size),
-                val_ex[: args.score_items])
+                scored_val)
             log(f"  val after : {after['_overall']}")
             arms[name] = {"config": info, "val_before": before,
                           "val_after": after,

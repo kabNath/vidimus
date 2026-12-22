@@ -40,7 +40,7 @@ from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import Any, Callable
 
-from research.adapt.data import Example, verify_answer
+from research.adapt.data import Example
 
 
 # ---------------------------------------------------------------------------
@@ -102,9 +102,14 @@ def majority_baseline(examples: list[Example]) -> dict:
 def score_model(answer_fn: Callable[[Example], str],
                 examples: list[Example]) -> dict:
     """Run the verifier over a split. Never called on test before a freeze."""
+    # score_answer normalises the decode first. The raw verifier compares
+    # the whole buffer, so a correct answer followed by the decoder's next
+    # tokens failed -- an oracle scored 0/96 that way, which is what the
+    # reported 0/200 actually measured.
+    from research.adapt.sanity import score_answer
     per_task: dict[str, list[bool]] = {}
     for ex in examples:
-        ok = verify_answer(ex, answer_fn(ex))
+        ok = score_answer(ex, answer_fn(ex))
         per_task.setdefault(ex.task, []).append(ok)
     out = {}
     total_ok = total = 0
