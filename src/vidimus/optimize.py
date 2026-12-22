@@ -35,8 +35,8 @@ WHAT THIS MODULE REFUSES.
 """
 
 import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Mapping, Sequence
 
 __all__ = [
     "Allocation",
@@ -239,7 +239,6 @@ def plan_for_width(population: int, target_width: float, *,
     var = max(p * (1 - p), 1e-6)
     n0 = 4 * z * z * var / (target_width ** 2)
     n = math.ceil(n0 / (1 + (n0 - 1) / population))  # finite population
-    census_width = 0.0 if population == n else None
 
     if n >= population:
         return {
@@ -284,8 +283,8 @@ def value_of_information(current_width: float, threshold_distance: float, *,
                      f"interval lies on one side, so no additional sampling "
                      f"changes the decision. Halving the width would cost about "
                      f"{quadruple} items" if quadruple else
-                     f"the interval already lies entirely on one side of the "
-                     f"threshold")
+                     "the interval already lies entirely on one side of the "
+                     "threshold")
             + ". Spend the budget elsewhere.",
         }
     needed = (current_width / max(threshold_distance, 1e-9)) ** 2

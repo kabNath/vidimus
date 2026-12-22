@@ -33,14 +33,20 @@ same canonical encoder as everything else.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Callable, Literal, Sequence
+from typing import Any, Literal
 
 import numpy as np
 
 from vidimus.audit.schemas import CalibratedMetric
-from vidimus.audit.uncertainty import (BootstrapCI, bootstrap_ci, cohens_kappa,
-                                       fleiss_kappa, krippendorff_alpha)
+from vidimus.audit.uncertainty import (
+    BootstrapCI,
+    bootstrap_ci,
+    cohens_kappa,
+    fleiss_kappa,
+    krippendorff_alpha,
+)
 
 __all__ = [
     "AGREEMENT_FLOOR",
@@ -207,7 +213,7 @@ def compare(a: CalibratedMetric, b: CalibratedMetric, *,
         # Exact two-sided sign test on the discordant pairs: the same test
         # McNemar applies to binary outcomes, valid here without assuming a
         # distribution for the differences.
-        diffs = [x - y for x, y in zip(a_samples, b_samples)]
+        diffs = [x - y for x, y in zip(a_samples, b_samples, strict=True)]
         pos = sum(1 for d in diffs if d > 0)
         neg = sum(1 for d in diffs if d < 0)
         n_d = pos + neg
@@ -336,7 +342,7 @@ def combine(name: str, parts: dict[str, Sequence[float]], *,
 
     metric, diag = calibrate(name, pooled, method=method, seed=seed, **kw)
     diag["combined_from"] = {k: len(v) for k, v in parts.items()}
-    diag["weights"] = weights or {k: 1.0 for k in parts}
+    diag["weights"] = weights or dict.fromkeys(parts, 1.0)
     diag["caveats"] = list(diag["caveats"]) + [
         f"combined from {len(parts)} parts by pooling their per-item samples; "
         f"the effective n ({metric.n}) reflects any weighting, not the number "

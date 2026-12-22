@@ -36,8 +36,9 @@ from __future__ import annotations
 import hmac
 import os
 import time
-from dataclasses import dataclass, field
-from typing import Any, Callable, Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import Any
 
 __all__ = [
     "ServiceConfig",

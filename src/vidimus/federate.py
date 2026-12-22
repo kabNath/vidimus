@@ -33,8 +33,9 @@ check that any party measured honestly, and `scope` says so.
 
 import math
 import statistics
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any, Sequence
+from typing import Any
 
 __all__ = [
     "MIN_PARTIES",
@@ -176,7 +177,7 @@ def aggregate(name: str, contributions: Sequence[Contribution], *,
     ests = [c.metric.point_estimate for c in contributions]
     ns = [c.metric.n for c in contributions]
     total_n = sum(ns)
-    point = sum(e * n for e, n in zip(ests, ns)) / total_n
+    point = sum(e * n for e, n in zip(ests, ns, strict=True)) / total_n
 
     # Per-party variance from the reported half-width. Assumes the interval is
     # roughly symmetric and normal-shaped; for a bootstrap interval that is an
@@ -188,17 +189,17 @@ def aggregate(name: str, contributions: Sequence[Contribution], *,
 
     weights = [n / total_n for n in ns]
     if assume_independent:
-        combined_var = sum(w * w * v for w, v in zip(weights, variances))
+        combined_var = sum(w * w * v for w, v in zip(weights, variances, strict=True))
     else:
         # Worst case under arbitrary correlation: the standard deviations add.
         combined_var = (sum(w * math.sqrt(v)
-                            for w, v in zip(weights, variances))) ** 2
+                            for w, v in zip(weights, variances, strict=True))) ** 2
 
     half = 1.96 * math.sqrt(combined_var)
     independent_half = 1.96 * math.sqrt(
-        sum(w * w * v for w, v in zip(weights, variances)))
+        sum(w * w * v for w, v in zip(weights, variances, strict=True)))
     worst_half = 1.96 * sum(w * math.sqrt(v)
-                            for w, v in zip(weights, variances))
+                            for w, v in zip(weights, variances, strict=True))
 
     # Heterogeneity: spread of estimates against mean within-party sd.
     between = statistics.pstdev(ests) if len(ests) > 1 else 0.0

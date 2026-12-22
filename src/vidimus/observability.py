@@ -44,14 +44,15 @@ attestation that claims local provenance.
 # nothing here and costs a working endpoint.
 
 import time
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Literal, Sequence
+from typing import Any, Literal
 
 __all__ = [
     "PROVENANCE_KEY",
-    "Provenance",
     "IngestionPolicy",
     "ObservabilitySnapshot",
+    "Provenance",
     "assert_attestable",
     "mark_provenance",
     "provenance_of",
@@ -139,8 +140,8 @@ def provenance_summary(traces: Iterable[Any]) -> dict:
             f"({counts[weakest]} of them). An attestation over this set is as "
             f"strong as that link, whatever the majority is."
             + ("" if weakest == "local" else
-               f" A signature over these leaves proves they are unmodified, "
-               f"not that they record what the agent actually did.")),
+               " A signature over these leaves proves they are unmodified, "
+               "not that they record what the agent actually did.")),
     }
 
 
@@ -267,7 +268,7 @@ def secure_otlp_receiver(workspace: str, *, policy: IngestionPolicy,
     snapshot = ObservabilitySnapshot()
 
     try:
-        from fastapi import Body, Header, HTTPException, Request
+        from fastapi import Header, HTTPException, Request
     except ImportError as e:  # pragma: no cover
         raise RuntimeError("secure_otlp_receiver needs vidimus[otel]") from e
 
@@ -301,9 +302,10 @@ def secure_otlp_receiver(workspace: str, *, policy: IngestionPolicy,
                        f"{policy.max_payload_bytes}")
         try:
             payload = json.loads(raw)
-        except json.JSONDecodeError:
+        except json.JSONDecodeError as exc:
             snapshot.reject("malformed_json")
-            raise HTTPException(status_code=400, detail="malformed JSON")
+            raise HTTPException(status_code=400,
+                                detail="malformed JSON") from exc
 
         from vidimus.receivers.otlp import otlp_request_to_vidimus_traces
         traces = otlp_request_to_vidimus_traces(payload, workspace=workspace)
