@@ -84,6 +84,15 @@ if [ "${AIB_DETACHED:-}" != "1" ]; then
     exit 0
 fi
 
+# Hold the GPU lock for the whole run, so run_advanced_pipeline.sh refuses
+# to start concurrently. A lock only one side takes protects nothing.
+exec 9>"$WORK/.gpu.lock"
+if ! flock -n 9; then
+    echo "FATAL: GPU lock held by pid $(cat "$WORK/.gpu.lock" 2>/dev/null)." >&2
+    exit 1
+fi
+echo $$ >&9
+
 echo "=== adaptation pipeline, started $(date -u +%FT%TZ) ==="
 echo "base=$BASE_RUN  out=$OUT  budget=${MAX_HOURS}h"
 cd "$REPO"
