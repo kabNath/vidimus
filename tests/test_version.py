@@ -26,4 +26,4 @@ def test_versions_are_aligned() -> None:
         r"badge/version-([0-9A-Za-z.]+)-", (ROOT / "README.md").read_text(encoding="utf-8")
     )
     assert pyproject and changelog and badge
-    assert __version__ == pyproject.group(1) == changelog.group(1) == badge.group(1) == "0.1.0a3"
+    assert __version__ == pyproject.group(1) == changelog.group(1) == badge.group(1) == "0.1.0a4"

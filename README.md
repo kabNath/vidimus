@@ -6,7 +6,7 @@
 
 *Verifiable, auditable, cryptographically attested LLM and agent behavior for safety-critical, industrial, and research deployments where AI decisions must be reviewable after the fact.*
 
-[![Version](https://img.shields.io/badge/version-0.1.0a3-blue)](https://github.com/kabNath/vidimus/releases)
+[![Version](https://img.shields.io/badge/version-0.1.0a4-blue)](https://github.com/kabNath/vidimus/releases)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![License](https://img.shields.io/badge/license-Apache%202.0-green)](LICENSE)
 [![Build](https://github.com/kabNath/vidimus/actions/workflows/ci.yml/badge.svg)](https://github.com/kabNath/vidimus/actions)
@@ -44,9 +44,10 @@ Drop it in next to your existing observability tool in three lines, or run it st
 pip install vidimus-audit
 ```
 
-> The distribution is **`vidimus-audit`**. The name `vidimus` on PyPI belongs to an
-> unrelated project, so `pip install vidimus` installs something else. The import package
-> and the CLI are unchanged: `import vidimus` and `vidimus …`.
+> The distribution on PyPI is **[`vidimus-audit`](https://pypi.org/project/vidimus-audit/)**.
+> The bare name `vidimus` there belongs to an unrelated project, so `pip install vidimus`
+> installs something else. The import package and the CLI are unchanged: `import vidimus`
+> and `vidimus …`.
 
 ```python
 import vidimus

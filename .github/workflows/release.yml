@@ -1,0 +1,131 @@
+name: Release
+
+# Publishes the `vidimus-audit` distribution with PyPI Trusted Publishing (OIDC).
+# There is no API token anywhere in this repository and none is needed: PyPI verifies
+# the short-lived OIDC identity GitHub mints for this workflow.
+#
+# One-time setup on PyPI, under the project's Publishing settings:
+#   Owner: kabNath · Repository: vidimus · Workflow: release.yml · Environment: pypi
+# The same four values on test.pypi.org for the TestPyPI job, with environment testpypi.
+#
+# To cut a release: push a tag, e.g. `git tag v0.1.0a4 && git push origin v0.1.0a4`.
+# To rehearse without publishing to the real index, run the workflow by hand with
+# `target: testpypi`.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Where to publish"
+        required: true
+        default: testpypi
+        type: choice
+        options: [testpypi, pypi]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and check the distribution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+
+      - name: Check the distribution metadata
+        run: |
+          pip install twine
+          twine check --strict dist/*
+
+      - name: The built name and version must be the ones declared
+        run: |
+          python - <<'PY'
+          import pathlib, re, sys, tomllib
+          want_v = tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]["version"]
+          names = sorted(p.name for p in pathlib.Path("dist").iterdir())
+          print("\n".join(names))
+          expected = {f"vidimus_audit-{want_v}-py3-none-any.whl", f"vidimus_audit-{want_v}.tar.gz"}
+          missing = expected - set(names)
+          if missing:
+              sys.exit(f"dist/ is missing {sorted(missing)}")
+          PY
+
+      - name: Install the wheel in a clean environment and exercise it
+        run: |
+          python -m venv /tmp/fresh
+          /tmp/fresh/bin/pip install --quiet dist/*.whl
+          /tmp/fresh/bin/python -c "import vidimus; print('import vidimus ok', vidimus.__version__)"
+          /tmp/fresh/bin/vidimus version
+          /tmp/fresh/bin/python - <<'PY'
+          from importlib.metadata import metadata, requires
+          import re
+          assert metadata("vidimus-audit")["Name"].lower() == "vidimus-audit"
+          extras = {m.group(1) for r in (requires("vidimus-audit") or [])
+                    if (m := re.search(r"extra\s*==\s*['\"]([^'\"]+)['\"]", r))}
+          need = {"all", "anthropic", "dev", "duckdb", "ollama", "onchain", "openai", "otel", "rag"}
+          assert need <= extras, f"missing extras: {sorted(need - extras)}"
+          print("metadata ok, extras:", sorted(extras))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  testpypi:
+    name: Publish to TestPyPI
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'testpypi'
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  pypi:
+    name: Publish to PyPI
+    needs: build
+    if: github.event_name == 'push' || inputs.target == 'pypi'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    name: GitHub release
+    needs: pypi
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - name: Create the release from the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --title "${GITHUB_REF_NAME}" \
+            --notes "See [CHANGELOG.md](CHANGELOG.md). Install with \`pip install vidimus-audit\`." \
+            --prerelease
