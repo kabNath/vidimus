@@ -4,6 +4,18 @@ All notable changes to Vidimus will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed (packaging)
+- The PyPI distribution is renamed from `vidimus` to **`vidimus-audit`**. The name
+  `vidimus` on PyPI is held by an unrelated project (`TheAxiomFoundation/vidimus`), so the
+  documented `pip install vidimus` installed the wrong package. Install with
+  `pip install vidimus-audit`; extras become `vidimus-audit[otel]`, `vidimus-audit[onchain]`
+  and so on.
+- **Nothing else moves.** The import package stays `vidimus`, the console script stays
+  `vidimus`, the repository keeps its name, and `$VIDIMUS_HOME` and every other environment
+  variable are unchanged. Existing code and existing stores keep working untouched.
+
 ## [0.1.0a3] — 2026-10-06
 
 ### Added

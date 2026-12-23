@@ -11,7 +11,7 @@ chosen because it is:
 
 Requires the optional dependency:
 
-    pip install vidimus[duckdb]
+    pip install vidimus-audit[duckdb]
 
 Schema:
 
@@ -94,7 +94,7 @@ class DuckDBStore:
         except ImportError as exc:
             raise ImportError(
                 "DuckDBStore requires the 'duckdb' package. "
-                "Install with: pip install vidimus[duckdb]"
+                "Install with: pip install vidimus-audit[duckdb]"
             ) from exc
 
         self._duckdb = duckdb

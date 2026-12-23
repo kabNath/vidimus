@@ -11,7 +11,7 @@ ingests everything in parallel with your existing observability backend.
 
 Requires the optional dependencies:
 
-    pip install vidimus[otel]
+    pip install vidimus-audit[otel]
 
 Example:
 
@@ -195,7 +195,7 @@ class OTLPHttpReceiver:
         except ImportError as exc:
             raise ImportError(
                 "OTLPHttpReceiver requires 'fastapi' and 'uvicorn'. "
-                "Install with: pip install vidimus[otel]"
+                "Install with: pip install vidimus-audit[otel]"
             ) from exc
 
         self._workspace = workspace
@@ -237,7 +237,7 @@ class OTLPHttpReceiver:
             import uvicorn
         except ImportError as exc:
             raise ImportError(
-                "Running the receiver requires 'uvicorn'. Install with: pip install vidimus[otel]"
+                "Running the receiver requires 'uvicorn'. Install with: pip install vidimus-audit[otel]"
             ) from exc
 
         logger.info(

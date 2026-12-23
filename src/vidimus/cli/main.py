@@ -507,7 +507,7 @@ def serve(workspace: str | None, host: str, port: int) -> None:
     (4318). Any OTLP-compatible exporter (Opik, Langfuse, LangChain, raw OTel
     SDK, etc.) can be pointed at this endpoint to forward traces to Vidimus.
 
-    Requires the [otel] extra: pip install vidimus[otel]
+    Requires the [otel] extra: pip install vidimus-audit[otel]
     """
     try:
         from vidimus.receivers import OTLPHttpReceiver

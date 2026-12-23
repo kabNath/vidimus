@@ -11,7 +11,7 @@ publicly-verifiable, immutable timestamp.
 
 Requires the optional dependency:
 
-    pip install vidimus[onchain]
+    pip install vidimus-audit[onchain]
 
 Supported chains (RPC URLs are configurable):
   - BNB Chain (mainnet + testnet)
@@ -144,7 +144,7 @@ class OnchainAnchorer:
         except ImportError as exc:
             raise ImportError(
                 "OnchainAnchorer requires the 'web3' package. "
-                "Install with: pip install vidimus[onchain]"
+                "Install with: pip install vidimus-audit[onchain]"
             ) from exc
 
         self._w3 = Web3(Web3.HTTPProvider(rpc_url))

@@ -118,7 +118,7 @@ class TestAnchorer:
         with patch.dict("sys.modules", {"web3": None}):
             from vidimus.audit.anchor import OnchainAnchorer
 
-            with pytest.raises(ImportError, match="vidimus\\[onchain\\]"):
+            with pytest.raises(ImportError, match="vidimus-audit\\[onchain\\]"):
                 OnchainAnchorer(
                     rpc_url="https://example.com",
                     contract_address="0x0000000000000000000000000000000000000000",

@@ -41,8 +41,12 @@ Drop it in next to your existing observability tool in three lines, or run it st
 ## Quick start
 
 ```bash
-pip install vidimus
+pip install vidimus-audit
 ```
+
+> The distribution is **`vidimus-audit`**. The name `vidimus` on PyPI belongs to an
+> unrelated project, so `pip install vidimus` installs something else. The import package
+> and the CLI are unchanged: `import vidimus` and `vidimus …`.
 
 ```python
 import vidimus
@@ -92,7 +96,7 @@ This is the real output of a run on 40 traces scored by three stub judges (value
 | signature, key/fingerprint, metric intervals | always |
 | `issuer pinned: yes` | with `--trusted-key` / `--trusted-keys-file`; otherwise a warning says the signature proves integrity, not identity |
 | `traces check : Merkle root matches N traces` | with `--traces <export>`; otherwise `not checked (pass --traces)` |
-| `on-chain` | with `--check-anchor --rpc-url <url>` (needs `pip install vidimus[onchain]`) when the report has an anchor; otherwise `not checked (pass --check-anchor)`, or `none in report` |
+| `on-chain` | with `--check-anchor --rpc-url <url>` (needs `pip install vidimus-audit[onchain]`) when the report has an anchor; otherwise `not checked (pass --check-anchor)`, or `none in report` |
 
 That's it. You now have a portable, cryptographically verifiable artifact of your agent's behavior.
 

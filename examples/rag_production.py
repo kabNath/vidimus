@@ -12,7 +12,7 @@ only thing that changes between the didactic and the production version is
 the underlying retrieval/generation stack — Vidimus is unchanged.
 
 Setup:
-    pip install vidimus sentence-transformers faiss-cpu
+    pip install vidimus-audit sentence-transformers faiss-cpu
     # Optionally, for a real LLM generator:
     #   curl -fsSL https://ollama.com/install.sh | sh
     #   ollama pull llama3.2:3b
@@ -247,7 +247,7 @@ def main() -> None:
         retriever = FaissRetriever(KNOWLEDGE_BASE)
         print("  ✓ FAISS retriever ready")
     else:
-        print("\nFalling back to TF-IDF retriever (install vidimus[rag] for FAISS)")
+        print("\nFalling back to TF-IDF retriever (install vidimus-audit[rag] for FAISS)")
         retriever = TfidfFallbackRetriever(KNOWLEDGE_BASE)
 
     # Build generator
