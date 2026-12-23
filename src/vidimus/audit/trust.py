@@ -42,6 +42,7 @@ verdict on the content.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -50,10 +51,10 @@ __all__ = [
     "KeyStatus",
     "TimeProof",
     "TimestampVerifier",
-    "VerifiedTimeProof",
-    "declared_only",
     "TrustedKey",
     "TrustedKeysError",
+    "VerifiedTimeProof",
+    "declared_only",
     "key_id_of",
     "key_status_at",
     "load_trusted_keys",
@@ -82,7 +83,8 @@ def parse_time(s: str) -> datetime:
         raise ValueError(
             f"timestamp {s!r} has no timezone. A validity window compared "
             f"against a naive timestamp is wrong by the local offset, and the "
-            f"error is invisible to a test suite that runs in one timezone.")
+            f"error is invisible to a test suite that runs in one timezone."
+        )
     return dt.astimezone(timezone.utc)
 
 
@@ -129,10 +131,11 @@ class TimeProof:
     `VerifiedTimeProof`, which a TimestampVerifier alone can construct, counts
     as evidence.
     """
-    source: str                      # rfc3161 | transparency | anchor | attested_log
+
+    source: str  # rfc3161 | transparency | anchor | attested_log
     proven_at: datetime
-    covers_hash: str                 # the content hash this proof is about
-    reference: str = ""              # token, log index, tx id -- whatever identifies it
+    covers_hash: str  # the content hash this proof is about
+    reference: str = ""  # token, log index, tx id -- whatever identifies it
     detail: str = ""
 
     #: Always False on a claim. Present so that callers reading `.verified`
@@ -145,12 +148,18 @@ class TimeProof:
             raise ValueError(
                 "a time proof must name the content hash it covers, or a "
                 "genuine token for a different document would be accepted for "
-                "this one")
+                "this one"
+            )
 
-    def to_dict(self) -> dict:
-        return {"source": self.source, "proven_at": self.proven_at.isoformat(),
-                "covers_hash": self.covers_hash, "reference": self.reference,
-                "verified": self.verified, "detail": self.detail}
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "source": self.source,
+            "proven_at": self.proven_at.isoformat(),
+            "covers_hash": self.covers_hash,
+            "reference": self.reference,
+            "verified": self.verified,
+            "detail": self.detail,
+        }
 
 
 @dataclass(frozen=True)
@@ -162,6 +171,7 @@ class VerifiedTimeProof(TimeProof):
     the whole point: `verified=True` supplied from outside is an assertion,
     and an assertion is what the signer already made with issued_at.
     """
+
     _token: object = None
 
     verified: bool = field(default=True, init=False)
@@ -173,9 +183,10 @@ class VerifiedTimeProof(TimeProof):
                 "VerifiedTimeProof cannot be constructed directly. A proof is "
                 "verified by a TimestampVerifier, which passes the token; a "
                 "caller that can set verified=True has asserted, not proved, "
-                "and the signer already asserted the time with issued_at.")
+                "and the signer already asserted the time with issued_at."
+            )
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         d = super().to_dict()
         d["verified"] = True
         return d
@@ -199,7 +210,8 @@ class TimestampVerifier:
             "no timestamp verifier is configured. Pass one that checks the "
             "proof against its own trust root; this library ships no "
             "implementation, because a stub returning True would make a "
-            "verifier believe it had checked something.")
+            "verifier believe it had checked something."
+        )
 
     @staticmethod
     def _accept(proof: TimeProof, *, detail: str = "") -> VerifiedTimeProof:
@@ -211,9 +223,13 @@ class TimestampVerifier:
         it from a caller.
         """
         return VerifiedTimeProof(
-            source=proof.source, proven_at=proof.proven_at,
-            covers_hash=proof.covers_hash, reference=proof.reference,
-            detail=detail or proof.detail, _token=_VERIFIER_TOKEN)
+            source=proof.source,
+            proven_at=proof.proven_at,
+            covers_hash=proof.covers_hash,
+            reference=proof.reference,
+            detail=detail or proof.detail,
+            _token=_VERIFIER_TOKEN,
+        )
 
 
 def declared_only(issued_at: datetime) -> None:
@@ -230,20 +246,25 @@ def declared_only(issued_at: datetime) -> None:
 @dataclass(frozen=True)
 class KeyStatus:
     """What a key's standing was at one instant, and what follows."""
+
     key_id: str
-    state: str                      # current | not_yet_valid | expired | revoked
+    state: str  # current | not_yet_valid | expired | revoked
     signature_acceptable: bool
     detail: str
     #: Where the instant being judged came from. "declared" means the signer
     #: said so and nothing checked it.
     time_basis: str = "declared"
-    time_proof: dict | None = None
+    time_proof: dict[str, Any] | None = None
 
-    def to_dict(self) -> dict:
-        return {"key_id": self.key_id, "state": self.state,
-                "signature_acceptable": self.signature_acceptable,
-                "detail": self.detail, "time_basis": self.time_basis,
-                "time_proof": self.time_proof}
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "key_id": self.key_id,
+            "state": self.state,
+            "signature_acceptable": self.signature_acceptable,
+            "detail": self.detail,
+            "time_basis": self.time_basis,
+            "time_proof": self.time_proof,
+        }
 
 
 @dataclass(frozen=True)
@@ -255,10 +276,10 @@ class TrustedKey:
     revoked_at: datetime | None = None
     compromised_from: datetime | None = None
     revocation_reason: str = ""
-    raw: dict = field(default_factory=dict)
+    raw: dict[str, Any] = field(default_factory=dict)
 
 
-def load_trusted_keys(entries: list[dict]) -> list[TrustedKey]:
+def load_trusted_keys(entries: list[dict[str, Any]]) -> list[TrustedKey]:
     """Validate and parse a trusted-key list.
 
     At most one key may be current (no valid_until and not revoked). Two
@@ -274,12 +295,12 @@ def load_trusted_keys(entries: list[dict]) -> list[TrustedKey]:
         if kid in seen:
             raise TrustedKeysError(
                 f"key {kid} appears twice: a duplicate entry makes the "
-                f"effective window whichever one is read first")
+                f"effective window whichever one is read first"
+            )
         seen.add(kid)
         pub = e.get("public_key")
         if pub and key_id_of(pub) != kid:
-            raise TrustedKeysError(
-                f"key {kid}: key_id is not the fingerprint of public_key")
+            raise TrustedKeysError(f"key {kid}: key_id is not the fingerprint of public_key")
         vf = parse_time(e["valid_from"]) if e.get("valid_from") else None
         vu = parse_time(e["valid_until"]) if e.get("valid_until") else None
         rv = parse_time(e["revoked_at"]) if e.get("revoked_at") else None
@@ -289,18 +310,27 @@ def load_trusted_keys(entries: list[dict]) -> list[TrustedKey]:
         if cf and rv and cf > rv:
             raise TrustedKeysError(
                 f"key {kid}: compromised_from is after revoked_at, which "
-                f"would mean the compromise began after it was acted on")
+                f"would mean the compromise began after it was acted on"
+            )
         if rv and not e.get("revocation_reason"):
             raise TrustedKeysError(
                 f"key {kid}: revoked_at is set with no revocation_reason. A "
                 f"revocation without a recorded reason cannot be audited, and "
                 f"cannot be told apart from an expiry entered in the wrong "
-                f"field.")
-        keys.append(TrustedKey(key_id=kid, public_key=pub, valid_from=vf,
-                               valid_until=vu, revoked_at=rv,
-                               compromised_from=cf,
-                               revocation_reason=e.get("revocation_reason", ""),
-                               raw=dict(e)))
+                f"field."
+            )
+        keys.append(
+            TrustedKey(
+                key_id=kid,
+                public_key=pub,
+                valid_from=vf,
+                valid_until=vu,
+                revoked_at=rv,
+                compromised_from=cf,
+                revocation_reason=e.get("revocation_reason", ""),
+                raw=dict(e),
+            )
+        )
 
     current = [k for k in keys if k.valid_until is None and k.revoked_at is None]
     if len(current) > 1:
@@ -308,13 +338,18 @@ def load_trusted_keys(entries: list[dict]) -> list[TrustedKey]:
             f"more than one current key ({[k.key_id for k in current]}): a "
             f"verifier cannot say which should have signed, and an attacker "
             f"holding either is indistinguishable from the operator. Retire "
-            f"the old one first.")
+            f"the old one first."
+        )
     return keys
 
 
-def key_status_at(key: TrustedKey, issued: datetime, *,
-                  time_proof: TimeProof | None = None,
-                  content_hash: str | None = None) -> KeyStatus:
+def key_status_at(
+    key: TrustedKey,
+    issued: datetime,
+    *,
+    time_proof: TimeProof | None = None,
+    content_hash: str | None = None,
+) -> KeyStatus:
     """The key's standing at the instant a document claims to be from.
 
     `issued` IS A CLAIM unless `time_proof` says otherwise. It is a field the
@@ -348,42 +383,55 @@ def key_status_at(key: TrustedKey, issued: datetime, *,
     bind_failure = None
     if time_proof is not None:
         proof_d = time_proof.to_dict()
-        basis = (f"{time_proof.source}:"
-                 f"{'verified' if time_proof.verified else 'unverified'}")
+        basis = f"{time_proof.source}:{'verified' if time_proof.verified else 'unverified'}"
         if content_hash is None:
             bind_failure = (
                 "a time proof was supplied without the content hash to bind it "
                 "to. Pass content_hash= so the proof can be checked against "
-                "the document under examination")
+                "the document under examination"
+            )
         elif time_proof.covers_hash != content_hash:
             bind_failure = (
                 f"the proof covers {time_proof.covers_hash[:16]}... but this "
                 f"document hashes to {content_hash[:16]}...: a genuine "
-                f"timestamp for a DIFFERENT document")
+                f"timestamp for a DIFFERENT document"
+            )
         if bind_failure:
             basis += ":unbound"
     if key.valid_from and issued < key.valid_from:
-        return KeyStatus(key.key_id, "not_yet_valid", False,
-                         f"issued {issued.isoformat()} before the key became "
-                         f"valid at {key.valid_from.isoformat()}",
-                         basis, proof_d)
-
-    cutoff = min([d for d in (key.compromised_from, key.revoked_at) if d],
-                 default=None)
-    if cutoff and issued >= cutoff:
-        which = ("compromised_from" if key.compromised_from == cutoff
-                 else "revoked_at")
         return KeyStatus(
-            key.key_id, "revoked", False,
+            key.key_id,
+            "not_yet_valid",
+            False,
+            f"issued {issued.isoformat()} before the key became "
+            f"valid at {key.valid_from.isoformat()}",
+            basis,
+            proof_d,
+        )
+
+    cutoff = min([d for d in (key.compromised_from, key.revoked_at) if d], default=None)
+    if cutoff and issued >= cutoff:
+        which = "compromised_from" if key.compromised_from == cutoff else "revoked_at"
+        return KeyStatus(
+            key.key_id,
+            "revoked",
+            False,
             f"issued {issued.isoformat()} at or after {which} "
             f"{cutoff.isoformat()}"
             + (f" ({key.revocation_reason})" if key.revocation_reason else ""),
-            basis, proof_d)
+            basis,
+            proof_d,
+        )
 
     if key.valid_until and issued > key.valid_until:
-        return KeyStatus(key.key_id, "expired", False,
-                         f"issued {issued.isoformat()} after the key expired "
-                         f"at {key.valid_until.isoformat()}", basis, proof_d)
+        return KeyStatus(
+            key.key_id,
+            "expired",
+            False,
+            f"issued {issued.isoformat()} after the key expired at {key.valid_until.isoformat()}",
+            basis,
+            proof_d,
+        )
 
     # Both cutoffs are treated alike from here: a claim that a document
     # predates a key's end -- whether that end was an incident or a schedule --
@@ -391,15 +439,21 @@ def key_status_at(key: TrustedKey, issued: datetime, *,
     end = min([d for d in (cutoff, key.valid_until) if d], default=None)
     if end:
         ended_by = "revoked" if (cutoff and end == cutoff) else "expired"
-        proven = (time_proof is not None and time_proof.verified
-                  and bind_failure is None)
-        if not proven:
-            why = ("no time proof was supplied" if time_proof is None
-                   else bind_failure if bind_failure
-                   else f"the {time_proof.source} proof was not verified by "
-                        f"this verifier")
+        # Written as an explicit narrowing rather than through a boolean:
+        # `time_proof` is used unguarded after this block, and a type checker
+        # cannot see that through an intermediate flag.
+        if time_proof is None or bind_failure is not None or not time_proof.verified:
+            why = (
+                "no time proof was supplied"
+                if time_proof is None
+                else bind_failure
+                if bind_failure
+                else f"the {time_proof.source} proof was not verified by this verifier"
+            )
             return KeyStatus(
-                key.key_id, ended_by, False,
+                key.key_id,
+                ended_by,
+                False,
                 f"key {key.key_id} {ended_by} at {end.isoformat()} and the "
                 f"document declares {issued.isoformat()}, which is earlier -- "
                 f"but {why}. issued_at is written by the signer, inside the "
@@ -409,33 +463,55 @@ def key_status_at(key: TrustedKey, issued: datetime, *,
                 f"revocation. Supply an RFC 3161 token, a transparency-log "
                 f"inclusion proof or a ledger anchor, bound to this content "
                 f"hash, to establish the time independently."
-                + (f" Revocation reason: {key.revocation_reason}"
-                   if ended_by == "revoked" and key.revocation_reason else ""),
-                basis, proof_d)
+                + (
+                    f" Revocation reason: {key.revocation_reason}"
+                    if ended_by == "revoked" and key.revocation_reason
+                    else ""
+                ),
+                basis,
+                proof_d,
+            )
         if time_proof.proven_at >= end:
             return KeyStatus(
-                key.key_id, ended_by, False,
+                key.key_id,
+                ended_by,
+                False,
                 f"the time proof places this at "
                 f"{time_proof.proven_at.isoformat()}, at or after the "
-                f"{ended_by} cutoff {end.isoformat()}", basis, proof_d)
+                f"{ended_by} cutoff {end.isoformat()}",
+                basis,
+                proof_d,
+            )
         return KeyStatus(
-            key.key_id, ended_by, True,
+            key.key_id,
+            ended_by,
+            True,
             f"the key {ended_by} at {end.isoformat()}; a verified "
             f"{time_proof.source} proof bound to this content places the "
             f"document at {time_proof.proven_at.isoformat()}, before the "
             f"cutoff, so its signature stands."
-            + (f" Revocation reason: {key.revocation_reason}"
-               if ended_by == "revoked" and key.revocation_reason else ""),
-            basis, proof_d)
+            + (
+                f" Revocation reason: {key.revocation_reason}"
+                if ended_by == "revoked" and key.revocation_reason
+                else ""
+            ),
+            basis,
+            proof_d,
+        )
 
-    return KeyStatus(key.key_id, "current", True, "key is current",
-                     basis, proof_d)
+    return KeyStatus(key.key_id, "current", True, "key is current", basis, proof_d)
 
 
-def verify_signed_object(obj: dict, payload: dict, trusted: list[TrustedKey], *,
-                         time_proof: TimeProof | None = None,
-                         verify_hex=None, public_key_from_hex=None,
-                         canonicalize=None) -> dict:
+def verify_signed_object(
+    obj: dict[str, Any],
+    payload: dict[str, Any],
+    trusted: list[TrustedKey],
+    *,
+    time_proof: TimeProof | None = None,
+    verify_hex: Callable[..., bool] | None = None,
+    public_key_from_hex: Callable[..., Any] | None = None,
+    canonicalize: Callable[..., bytes] | None = None,
+) -> dict[str, Any]:
     """Verify one signed document against the payload it should cover.
 
     Returns findings, never a verdict on the content. The four things this
@@ -447,52 +523,79 @@ def verify_signed_object(obj: dict, payload: dict, trusted: list[TrustedKey], *,
       completeness whether anything is missing -- NOT answered here
       correctness  whether the assessment is true -- NOT answered here, ever
     """
+    # Bound to non-optional locals rather than rebound by a shadowing import:
+    # the import form works at runtime but leaves the names optional to a type
+    # checker, which then cannot tell these calls from calls on None.
     if verify_hex is None:
-        from vidimus.audit.signing import verify_hex
+        from vidimus.audit.signing import verify_hex as _default_verify_hex
+
+        _verify_hex = _default_verify_hex
+    else:
+        _verify_hex = verify_hex
     if public_key_from_hex is None:
-        from vidimus.audit.keys import public_key_from_hex
+        from vidimus.audit.keys import public_key_from_hex as _default_pub
+
+        _public_key_from_hex = _default_pub
+    else:
+        _public_key_from_hex = public_key_from_hex
     if canonicalize is None:
-        from vidimus.audit.canonical import canonicalize
+        from vidimus.audit.canonical import canonicalize as _default_canon
+
+        _canonicalize = _default_canon
+    else:
+        _canonicalize = canonicalize
 
     findings: list[str] = []
     try:
         pub = obj["public_key"]
         if key_id_of(pub) != obj["key_id"]:
-            return {"integrity": False, "provenance": False,
-                    "findings": ["key_id is not the fingerprint of public_key: "
-                                 "the document names one key and ships "
-                                 "another, and would verify against the one it "
-                                 "ships"],
-                    "key_status": None,
-                    "attests": [], "does_not_attest": _DISCLAIMERS}
-        digest = hashlib.sha256(canonicalize(payload)).hexdigest()
+            return {
+                "integrity": False,
+                "provenance": False,
+                "findings": [
+                    "key_id is not the fingerprint of public_key: "
+                    "the document names one key and ships "
+                    "another, and would verify against the one it "
+                    "ships"
+                ],
+                "key_status": None,
+                "attests": [],
+                "does_not_attest": _DISCLAIMERS,
+            }
+        digest = hashlib.sha256(_canonicalize(payload)).hexdigest()
         if digest != obj["content_hash"]:
-            findings.append("content hash does not match the signed payload "
-                            "(content altered, or this is the answer to a "
-                            "different request)")
-        if not verify_hex(public_key_from_hex(pub), obj["signature"],
-                          obj["content_hash"].encode()):
+            findings.append(
+                "content hash does not match the signed payload "
+                "(content altered, or this is the answer to a "
+                "different request)"
+            )
+        if not _verify_hex(
+            _public_key_from_hex(pub), obj["signature"], obj["content_hash"].encode()
+        ):
             findings.append("Ed25519 signature does not verify")
         issued = parse_time(obj["issued_at"])
     except (KeyError, ValueError) as e:
-        return {"integrity": False, "provenance": False,
-                "findings": [f"malformed signed object: {e}"],
-                "key_status": None,
-                "attests": [], "does_not_attest": _DISCLAIMERS}
+        return {
+            "integrity": False,
+            "provenance": False,
+            "findings": [f"malformed signed object: {e}"],
+            "key_status": None,
+            "attests": [],
+            "does_not_attest": _DISCLAIMERS,
+        }
 
     integrity = not findings
     entry = next((k for k in trusted if k.key_id == obj["key_id"]), None)
     if entry is None:
         status = None
-        findings.append(f"signing key {obj['key_id']} is not in the trusted "
-                        f"list")
+        findings.append(f"signing key {obj['key_id']} is not in the trusted list")
         provenance = False
     else:
-        status = key_status_at(entry, issued, time_proof=time_proof,
-                               content_hash=obj.get("content_hash"))
+        status = key_status_at(
+            entry, issued, time_proof=time_proof, content_hash=obj.get("content_hash")
+        )
         if not status.signature_acceptable:
-            findings.append(f"key {status.key_id} is {status.state}: "
-                            f"{status.detail}")
+            findings.append(f"key {status.key_id} is {status.state}: {status.detail}")
         provenance = status.signature_acceptable
 
     return {
@@ -501,13 +604,20 @@ def verify_signed_object(obj: dict, payload: dict, trusted: list[TrustedKey], *,
         "findings": findings,
         "key_status": status.to_dict() if status else None,
         "time_basis": status.time_basis if status else "declared",
-        "attests": ([] if findings else [
-            "the bytes are unmodified under the key named in the document",
-            "that key was trusted at the time the document was issued"
-            + ("" if (time_proof and time_proof.verified) else
-               ", on the issue time the signer DECLARED -- no independent "
-               "time proof was checked"),
-        ]),
+        "attests": (
+            []
+            if findings
+            else [
+                "the bytes are unmodified under the key named in the document",
+                "that key was trusted at the time the document was issued"
+                + (
+                    ""
+                    if (time_proof and time_proof.verified)
+                    else ", on the issue time the signer DECLARED -- no independent "
+                    "time proof was checked"
+                ),
+            ]
+        ),
         "does_not_attest": _DISCLAIMERS,
     }
 

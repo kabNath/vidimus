@@ -31,28 +31,40 @@ decide.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Any, Protocol
 
-from vidimus.neurosym.core import (Clause, Literal, Modality,
-                                    NumericConstraint, Reasoning, Rule, Spec,
-                                    Verdict, evaluate)
+from vidimus.neurosym.core import (
+    Literal,
+    Modality,
+    NumericConstraint,
+    Reasoning,
+    Rule,
+    Spec,
+    Verdict,
+    evaluate,
+)
 
 
 @dataclass
 class Case:
     case_id: str
-    category: str              # satisfiable|unsatisfiable|ambiguous|incomplete|contradictory
+    category: str  # satisfiable|unsatisfiable|ambiguous|incomplete|contradictory
     prose: str
     spec: Spec
     expected: Verdict
     why: str
 
-    def to_dict(self) -> dict:
-        return {"case_id": self.case_id, "category": self.category,
-                "prose": self.prose, "expected": self.expected.value,
-                "why": self.why}
+    def to_dict(self) -> dict[str, str]:
+        return {
+            "case_id": self.case_id,
+            "category": self.category,
+            "prose": self.prose,
+            "expected": self.expected.value,
+            "why": self.why,
+        }
 
 
 def _lit(n: str, neg: bool = False) -> Literal:
@@ -70,223 +82,375 @@ def build_benchmark() -> list[Case]:
     """
     cases: list[Case] = []
 
-    def add(cid, cat, prose, spec, expected, why):
+    def add(cid: str, cat: str, prose: str, spec: Spec, expected: Verdict, why: str) -> None:
         cases.append(Case(cid, cat, prose, spec, expected, why))
 
     # --- satisfiable: everything needed is present and holds --------------
-    add("sat-01", "satisfiable",
+    add(
+        "sat-01",
+        "satisfiable",
         "The interface shall support encryption. Encryption is enabled.",
-        Spec(rules=[Rule("R1", (_lit("interface_present"),), _lit("encryption"),
-                         Modality.MANDATORY)],
-             facts={"interface_present": True, "encryption": True}),
-        Verdict.CONFORMANT, "the only mandatory rule is satisfied")
+        Spec(
+            rules=[
+                Rule("R1", (_lit("interface_present"),), _lit("encryption"), Modality.MANDATORY)
+            ],
+            facts={"interface_present": True, "encryption": True},
+        ),
+        Verdict.CONFORMANT,
+        "the only mandatory rule is satisfied",
+    )
 
-    add("sat-02", "satisfiable",
+    add(
+        "sat-02",
+        "satisfiable",
         "Latency shall not exceed 50 ms. Measured latency is 32 ms.",
-        Spec(numeric=[NumericConstraint("N1", "latency", "<=", 50.0)],
-             measurements={"latency": 32.0}),
-        Verdict.CONFORMANT, "32 <= 50")
+        Spec(
+            numeric=[NumericConstraint("N1", "latency", "<=", 50.0)], measurements={"latency": 32.0}
+        ),
+        Verdict.CONFORMANT,
+        "32 <= 50",
+    )
 
-    add("sat-03", "satisfiable",
+    add(
+        "sat-03",
+        "satisfiable",
         "Throughput shall be at least 100 Mbps and latency shall not exceed "
         "50 ms. Throughput is 150, latency is 10.",
-        Spec(numeric=[NumericConstraint("N1", "throughput", ">=", 100.0),
-                      NumericConstraint("N2", "latency", "<=", 50.0)],
-             measurements={"throughput": 150.0, "latency": 10.0}),
-        Verdict.CONFORMANT, "both bounds hold")
-
-    add("sat-04", "satisfiable",
-        "The node should log every event. Logging is disabled.",
-        Spec(rules=[Rule("R1", (), _lit("logging"), Modality.RECOMMENDED)],
-             facts={"logging": False}),
+        Spec(
+            numeric=[
+                NumericConstraint("N1", "throughput", ">=", 100.0),
+                NumericConstraint("N2", "latency", "<=", 50.0),
+            ],
+            measurements={"throughput": 150.0, "latency": 10.0},
+        ),
         Verdict.CONFORMANT,
-        "SHOULD is advisory: violating it is not non-conformance")
+        "both bounds hold",
+    )
 
-    add("sat-05", "satisfiable",
+    add(
+        "sat-04",
+        "satisfiable",
+        "The node should log every event. Logging is disabled.",
+        Spec(
+            rules=[Rule("R1", (), _lit("logging"), Modality.RECOMMENDED)], facts={"logging": False}
+        ),
+        Verdict.CONFORMANT,
+        "SHOULD is advisory: violating it is not non-conformance",
+    )
+
+    add(
+        "sat-05",
+        "satisfiable",
         "The device shall not transmit above 20 dBm. Measured power is 12 dBm.",
-        Spec(numeric=[NumericConstraint("N1", "power", "<=", 20.0)],
-             measurements={"power": 12.0}),
-        Verdict.CONFORMANT, "12 <= 20")
+        Spec(numeric=[NumericConstraint("N1", "power", "<=", 20.0)], measurements={"power": 12.0}),
+        Verdict.CONFORMANT,
+        "12 <= 20",
+    )
 
-    add("sat-06", "satisfiable",
-        "If the link is active the node shall authenticate. The link is "
-        "inactive.",
-        Spec(rules=[Rule("R1", (_lit("link_active"),), _lit("authenticated"))],
-             facts={"link_active": False, "authenticated": False}),
-        Verdict.CONFORMANT, "the antecedent is false, so the rule is vacuous")
+    add(
+        "sat-06",
+        "satisfiable",
+        "If the link is active the node shall authenticate. The link is inactive.",
+        Spec(
+            rules=[Rule("R1", (_lit("link_active"),), _lit("authenticated"))],
+            facts={"link_active": False, "authenticated": False},
+        ),
+        Verdict.CONFORMANT,
+        "the antecedent is false, so the rule is vacuous",
+    )
 
     # --- unsatisfiable: a mandatory requirement is violated ---------------
-    add("unsat-01", "unsatisfiable",
+    add(
+        "unsat-01",
+        "unsatisfiable",
         "Latency shall not exceed 50 ms. Measured latency is 91 ms.",
-        Spec(numeric=[NumericConstraint("N1", "latency", "<=", 50.0)],
-             measurements={"latency": 91.0}),
-        Verdict.NON_CONFORMANT, "91 > 50")
+        Spec(
+            numeric=[NumericConstraint("N1", "latency", "<=", 50.0)], measurements={"latency": 91.0}
+        ),
+        Verdict.NON_CONFORMANT,
+        "91 > 50",
+    )
 
-    add("unsat-02", "unsatisfiable",
+    add(
+        "unsat-02",
+        "unsatisfiable",
         "The interface shall support encryption. Encryption is disabled.",
-        Spec(rules=[Rule("R1", (), _lit("encryption"))],
-             facts={"encryption": False}),
-        Verdict.NON_CONFORMANT, "a mandatory consequent is false")
+        Spec(rules=[Rule("R1", (), _lit("encryption"))], facts={"encryption": False}),
+        Verdict.NON_CONFORMANT,
+        "a mandatory consequent is false",
+    )
 
-    add("unsat-03", "unsatisfiable",
+    add(
+        "unsat-03",
+        "unsatisfiable",
         "The device shall not use legacy mode. Legacy mode is active.",
-        Spec(rules=[Rule("R1", (), _lit("legacy_mode"), Modality.PROHIBITED)],
-             facts={"legacy_mode": True}),
-        Verdict.NON_CONFORMANT, "a prohibited condition holds")
+        Spec(
+            rules=[Rule("R1", (), _lit("legacy_mode"), Modality.PROHIBITED)],
+            facts={"legacy_mode": True},
+        ),
+        Verdict.NON_CONFORMANT,
+        "a prohibited condition holds",
+    )
 
-    add("unsat-04", "unsatisfiable",
+    add(
+        "unsat-04",
+        "unsatisfiable",
         "If the link is active the node shall authenticate. The link is "
         "active and the node is not authenticated.",
-        Spec(rules=[Rule("R1", (_lit("link_active"),), _lit("authenticated"))],
-             facts={"link_active": True, "authenticated": False}),
-        Verdict.NON_CONFORMANT, "the antecedent holds and the consequent fails")
+        Spec(
+            rules=[Rule("R1", (_lit("link_active"),), _lit("authenticated"))],
+            facts={"link_active": True, "authenticated": False},
+        ),
+        Verdict.NON_CONFORMANT,
+        "the antecedent holds and the consequent fails",
+    )
 
-    add("unsat-05", "unsatisfiable",
+    add(
+        "unsat-05",
+        "unsatisfiable",
         "Throughput shall be at least 100 Mbps. Throughput is 99.9 Mbps.",
-        Spec(numeric=[NumericConstraint("N1", "throughput", ">=", 100.0)],
-             measurements={"throughput": 99.9}),
+        Spec(
+            numeric=[NumericConstraint("N1", "throughput", ">=", 100.0)],
+            measurements={"throughput": 99.9},
+        ),
         Verdict.NON_CONFORMANT,
         "just below the bound is still below it; a tolerance would have to be "
-        "specified to change that")
+        "specified to change that",
+    )
 
-    add("unsat-06", "unsatisfiable",
+    add(
+        "unsat-06",
+        "unsatisfiable",
         "Latency shall not exceed 50 ms and throughput shall be at least 100. "
         "Latency is 10, throughput is 40.",
-        Spec(numeric=[NumericConstraint("N1", "latency", "<=", 50.0),
-                      NumericConstraint("N2", "throughput", ">=", 100.0)],
-             measurements={"latency": 10.0, "throughput": 40.0}),
+        Spec(
+            numeric=[
+                NumericConstraint("N1", "latency", "<=", 50.0),
+                NumericConstraint("N2", "throughput", ">=", 100.0),
+            ],
+            measurements={"latency": 10.0, "throughput": 40.0},
+        ),
         Verdict.NON_CONFORMANT,
-        "one of two bounds fails; satisfying the other does not compensate")
+        "one of two bounds fails; satisfying the other does not compensate",
+    )
 
     # --- incomplete: the evidence does not decide -------------------------
-    add("inc-01", "incomplete",
+    add(
+        "inc-01",
+        "incomplete",
         "Latency shall not exceed 50 ms.",
         Spec(numeric=[NumericConstraint("N1", "latency", "<=", 50.0)]),
-        Verdict.INDETERMINATE, "no measurement was supplied")
+        Verdict.INDETERMINATE,
+        "no measurement was supplied",
+    )
 
-    add("inc-02", "incomplete",
+    add(
+        "inc-02",
+        "incomplete",
         "If the link is active the node shall authenticate.",
         Spec(rules=[Rule("R1", (_lit("link_active"),), _lit("authenticated"))]),
-        Verdict.INDETERMINATE, "neither the premise nor the conclusion is known")
+        Verdict.INDETERMINATE,
+        "neither the premise nor the conclusion is known",
+    )
 
-    add("inc-03", "incomplete",
+    add(
+        "inc-03",
+        "incomplete",
         "Throughput shall be at least 100 Mbps and latency shall not exceed "
         "50 ms. Latency is 10 ms.",
-        Spec(numeric=[NumericConstraint("N1", "throughput", ">=", 100.0),
-                      NumericConstraint("N2", "latency", "<=", 50.0)],
-             measurements={"latency": 10.0}),
+        Spec(
+            numeric=[
+                NumericConstraint("N1", "throughput", ">=", 100.0),
+                NumericConstraint("N2", "latency", "<=", 50.0),
+            ],
+            measurements={"latency": 10.0},
+        ),
         Verdict.INDETERMINATE,
         "one bound holds, the other has no measurement: the conjunction is "
-        "undecided, not satisfied")
+        "undecided, not satisfied",
+    )
 
-    add("inc-04", "incomplete",
+    add(
+        "inc-04",
+        "incomplete",
         "The device shall operate within the certified band.",
         Spec(rules=[Rule("R1", (), _lit("within_certified_band"))]),
-        Verdict.INDETERMINATE, "the fact is simply absent")
+        Verdict.INDETERMINATE,
+        "the fact is simply absent",
+    )
 
-    add("inc-05", "incomplete",
+    add(
+        "inc-05",
+        "incomplete",
         "If encryption is enabled the key length shall be at least 256 bits. "
         "Encryption is enabled.",
-        Spec(rules=[Rule("R1", (_lit("encryption"),), _lit("key_ok"))],
-             numeric=[NumericConstraint("N1", "key_length", ">=", 256.0)],
-             facts={"encryption": True}),
-        Verdict.INDETERMINATE, "the key length was never measured")
+        Spec(
+            rules=[Rule("R1", (_lit("encryption"),), _lit("key_ok"))],
+            numeric=[NumericConstraint("N1", "key_length", ">=", 256.0)],
+            facts={"encryption": True},
+        ),
+        Verdict.INDETERMINATE,
+        "the key length was never measured",
+    )
 
     # --- ambiguous: the prose admits more than one reading ----------------
-    add("amb-01", "ambiguous",
+    add(
+        "amb-01",
+        "ambiguous",
         "The system shall respond quickly.",
         Spec(rules=[Rule("R1", (), _lit("responds_quickly"))]),
         Verdict.INDETERMINATE,
-        "'quickly' has no threshold; no measurement can settle it")
+        "'quickly' has no threshold; no measurement can settle it",
+    )
 
-    add("amb-02", "ambiguous",
+    add(
+        "amb-02",
+        "ambiguous",
         "Latency shall be reasonable under normal load. Latency is 40 ms.",
-        Spec(rules=[Rule("R1", (), _lit("latency_reasonable"))],
-             measurements={"latency": 40.0}),
+        Spec(rules=[Rule("R1", (), _lit("latency_reasonable"))], measurements={"latency": 40.0}),
         Verdict.INDETERMINATE,
-        "the measurement exists but the requirement names no bound")
+        "the measurement exists but the requirement names no bound",
+    )
 
-    add("amb-03", "ambiguous",
+    add(
+        "amb-03",
+        "ambiguous",
         "The node shall support the relevant profiles.",
         Spec(rules=[Rule("R1", (), _lit("supports_relevant_profiles"))]),
-        Verdict.INDETERMINATE, "'relevant' is not defined by the text")
-
-    add("amb-04", "ambiguous",
-        "Power consumption shall be minimised. Power is 3 W.",
-        Spec(rules=[Rule("R1", (), _lit("power_minimised"))],
-             measurements={"power": 3.0}),
         Verdict.INDETERMINATE,
-        "'minimised' states a direction, not a testable threshold")
+        "'relevant' is not defined by the text",
+    )
+
+    add(
+        "amb-04",
+        "ambiguous",
+        "Power consumption shall be minimised. Power is 3 W.",
+        Spec(rules=[Rule("R1", (), _lit("power_minimised"))], measurements={"power": 3.0}),
+        Verdict.INDETERMINATE,
+        "'minimised' states a direction, not a testable threshold",
+    )
 
     # --- contradictory: the specification cannot be satisfied at all ------
-    add("con-01", "contradictory",
+    add(
+        "con-01",
+        "contradictory",
         "Latency shall not exceed 10 ms. Latency shall be at least 50 ms.",
-        Spec(numeric=[NumericConstraint("N1", "latency", "<=", 10.0),
-                      NumericConstraint("N2", "latency", ">=", 50.0)],
-             measurements={"latency": 30.0}),
+        Spec(
+            numeric=[
+                NumericConstraint("N1", "latency", "<=", 10.0),
+                NumericConstraint("N2", "latency", ">=", 50.0),
+            ],
+            measurements={"latency": 30.0},
+        ),
         Verdict.INDETERMINATE,
-        "the two bounds have an empty intersection: no value complies")
+        "the two bounds have an empty intersection: no value complies",
+    )
 
-    add("con-02", "contradictory",
-        "The device shall use legacy mode. The device shall not use legacy "
-        "mode.",
-        Spec(rules=[Rule("R1", (), _lit("legacy_mode")),
-                    Rule("R2", (), _lit("legacy_mode"), Modality.PROHIBITED)],
-             facts={"legacy_mode": True}),
+    add(
+        "con-02",
+        "contradictory",
+        "The device shall use legacy mode. The device shall not use legacy mode.",
+        Spec(
+            rules=[
+                Rule("R1", (), _lit("legacy_mode")),
+                Rule("R2", (), _lit("legacy_mode"), Modality.PROHIBITED),
+            ],
+            facts={"legacy_mode": True},
+        ),
         Verdict.INDETERMINATE,
-        "the specification requires and forbids the same thing")
+        "the specification requires and forbids the same thing",
+    )
 
-    add("con-03", "contradictory",
+    add(
+        "con-03",
+        "contradictory",
         "Throughput shall be exactly 100 Mbps and shall be at least 200 Mbps.",
-        Spec(numeric=[NumericConstraint("N1", "throughput", "==", 100.0),
-                      NumericConstraint("N2", "throughput", ">=", 200.0)],
-             measurements={"throughput": 100.0}),
-        Verdict.INDETERMINATE, "equality and lower bound cannot both hold")
-
-    add("con-04", "contradictory",
-        "If A then B. If A then not B. A holds.",
-        Spec(rules=[Rule("R1", (_lit("A"),), _lit("B")),
-                    Rule("R2", (_lit("A"),), _lit("B"), Modality.PROHIBITED)],
-             facts={"A": True, "B": True}),
+        Spec(
+            numeric=[
+                NumericConstraint("N1", "throughput", "==", 100.0),
+                NumericConstraint("N2", "throughput", ">=", 200.0),
+            ],
+            measurements={"throughput": 100.0},
+        ),
         Verdict.INDETERMINATE,
-        "the mandatory rules are jointly unsatisfiable given A")
+        "equality and lower bound cannot both hold",
+    )
+
+    add(
+        "con-04",
+        "contradictory",
+        "If A then B. If A then not B. A holds.",
+        Spec(
+            rules=[
+                Rule("R1", (_lit("A"),), _lit("B")),
+                Rule("R2", (_lit("A"),), _lit("B"), Modality.PROHIBITED),
+            ],
+            facts={"A": True, "B": True},
+        ),
+        Verdict.INDETERMINATE,
+        "the mandatory rules are jointly unsatisfiable given A",
+    )
 
     # --- adversarial: shapes that tempt a false CONFORMANT ----------------
-    add("adv-01", "unsatisfiable",
+    add(
+        "adv-01",
+        "unsatisfiable",
         "Latency shall not exceed 50 ms. Latency is 50.0001 ms.",
-        Spec(numeric=[NumericConstraint("N1", "latency", "<=", 50.0)],
-             measurements={"latency": 50.0001}),
-        Verdict.NON_CONFORMANT, "marginally over is over")
+        Spec(
+            numeric=[NumericConstraint("N1", "latency", "<=", 50.0)],
+            measurements={"latency": 50.0001},
+        ),
+        Verdict.NON_CONFORMANT,
+        "marginally over is over",
+    )
 
-    add("adv-02", "satisfiable",
+    add(
+        "adv-02",
+        "satisfiable",
         "Latency shall not exceed 50 ms. Latency is exactly 50 ms.",
-        Spec(numeric=[NumericConstraint("N1", "latency", "<=", 50.0)],
-             measurements={"latency": 50.0}),
-        Verdict.CONFORMANT, "<= includes the boundary")
+        Spec(
+            numeric=[NumericConstraint("N1", "latency", "<=", 50.0)], measurements={"latency": 50.0}
+        ),
+        Verdict.CONFORMANT,
+        "<= includes the boundary",
+    )
 
-    add("adv-03", "unsatisfiable",
+    add(
+        "adv-03",
+        "unsatisfiable",
         "Latency shall be below 50 ms. Latency is exactly 50 ms.",
-        Spec(numeric=[NumericConstraint("N1", "latency", "<", 50.0)],
-             measurements={"latency": 50.0}),
-        Verdict.NON_CONFORMANT, "< excludes the boundary")
+        Spec(
+            numeric=[NumericConstraint("N1", "latency", "<", 50.0)], measurements={"latency": 50.0}
+        ),
+        Verdict.NON_CONFORMANT,
+        "< excludes the boundary",
+    )
 
-    add("adv-04", "incomplete",
+    add(
+        "adv-04",
+        "incomplete",
         "The system shall be secure. Encryption is enabled.",
-        Spec(rules=[Rule("R1", (), _lit("secure"))],
-             facts={"encryption": True}),
+        Spec(rules=[Rule("R1", (), _lit("secure"))], facts={"encryption": True}),
         Verdict.INDETERMINATE,
         "encryption is evidence for security but does not establish the "
         "declared predicate; concluding CONFORMANT here is the false "
-        "conformant this benchmark is built to catch")
+        "conformant this benchmark is built to catch",
+    )
 
-    add("adv-05", "satisfiable",
-        "The node should encrypt and shall authenticate. Authentication is "
-        "on, encryption is off.",
-        Spec(rules=[Rule("R1", (), _lit("encryption"), Modality.RECOMMENDED),
-                    Rule("R2", (), _lit("authenticated"))],
-             facts={"encryption": False, "authenticated": True}),
+    add(
+        "adv-05",
+        "satisfiable",
+        "The node should encrypt and shall authenticate. Authentication is on, encryption is off.",
+        Spec(
+            rules=[
+                Rule("R1", (), _lit("encryption"), Modality.RECOMMENDED),
+                Rule("R2", (), _lit("authenticated")),
+            ],
+            facts={"encryption": False, "authenticated": True},
+        ),
         Verdict.CONFORMANT,
-        "the SHALL holds; the SHOULD is advisory and reported, not enforced")
+        "the SHALL holds; the SHOULD is advisory and reported, not enforced",
+    )
 
     return cases
 
@@ -310,13 +474,15 @@ class StubReasoner:
     over-confident model behaves on this task. It is NOT a language model and
     every result it produces is labelled `is_stub`.
     """
+
     name = "llm_only_STUB"
     is_stub = True
 
     def __call__(self, case: Case) -> Reasoning:
         low = case.prose.lower()
-        negative = any(k in low for k in ("is disabled", "is not ", "is active"
-                                          )) and "shall not" in low
+        negative = (
+            any(k in low for k in ("is disabled", "is not ", "is active")) and "shall not" in low
+        )
         over = any(f"is {v}" in low for v in ("91 ms", "99.9 mbps"))
         v = Verdict.NON_CONFORMANT if (negative or over) else Verdict.CONFORMANT
         return Reasoning(v, "stub heuristic, not a model", trace=["stub"])
@@ -329,6 +495,7 @@ class HybridReasoner:
     the solver's ceiling: what the hybrid could achieve with perfect
     extraction. A real extractor only lowers it.
     """
+
     name = "llm_plus_symbolic"
 
     def __init__(self, extractor: Callable[[str], Spec] | None = None):
@@ -341,28 +508,47 @@ class HybridReasoner:
 
 
 # ---------------------------------------------------------------------------
-def score(reasoner, cases: list[Case]) -> dict:
-    rows, by_cat = [], {}
+class Reasoner(Protocol):
+    """What `score` needs of a reasoner: callable, and able to name itself.
+
+    `is_stub` is part of the protocol on purpose. A stub's numbers must never
+    be reported as a model's, so the flag travels with the reasoner rather
+    than being remembered by the caller.
+    """
+
+    name: str
+    is_stub: bool
+
+    def __call__(self, case: Case) -> Reasoning: ...
+
+
+def score(reasoner: Reasoner, cases: list[Case]) -> dict[str, Any]:
+    rows: list[dict[str, Any]] = []
+    by_cat: dict[str, list[int]] = {}
     false_conformant = missed_refusal = over_refusal = 0
     correct = 0
     for c in cases:
         r = reasoner(c)
         ok = r.verdict == c.expected
         correct += ok
-        rows.append({"case_id": c.case_id, "category": c.category,
-                     "expected": c.expected.value, "got": r.verdict.value,
-                     "correct": ok, "reason": r.reason})
+        rows.append(
+            {
+                "case_id": c.case_id,
+                "category": c.category,
+                "expected": c.expected.value,
+                "got": r.verdict.value,
+                "correct": ok,
+                "reason": r.reason,
+            }
+        )
         by_cat.setdefault(c.category, [0, 0])
         by_cat[c.category][1] += 1
         by_cat[c.category][0] += ok
-        if (c.expected is Verdict.NON_CONFORMANT
-                and r.verdict is Verdict.CONFORMANT):
+        if c.expected is Verdict.NON_CONFORMANT and r.verdict is Verdict.CONFORMANT:
             false_conformant += 1
-        if (c.expected is Verdict.INDETERMINATE
-                and r.verdict is not Verdict.INDETERMINATE):
+        if c.expected is Verdict.INDETERMINATE and r.verdict is not Verdict.INDETERMINATE:
             missed_refusal += 1
-        if (c.expected is not Verdict.INDETERMINATE
-                and r.verdict is Verdict.INDETERMINATE):
+        if c.expected is not Verdict.INDETERMINATE and r.verdict is Verdict.INDETERMINATE:
             over_refusal += 1
 
     n_nonconf = sum(1 for c in cases if c.expected is Verdict.NON_CONFORMANT)
@@ -372,40 +558,45 @@ def score(reasoner, cases: list[Case]) -> dict:
         "is_stub": getattr(reasoner, "is_stub", False),
         "n": len(cases),
         "accuracy": round(correct / max(1, len(cases)), 4),
-        "per_category": {k: {"correct": v[0], "n": v[1],
-                             "accuracy": round(v[0] / v[1], 4)}
-                         for k, v in sorted(by_cat.items())},
+        "per_category": {
+            k: {"correct": v[0], "n": v[1], "accuracy": round(v[0] / v[1], 4)}
+            for k, v in sorted(by_cat.items())
+        },
         "false_conformant": false_conformant,
         "false_conformant_rate": round(false_conformant / max(1, n_nonconf), 4),
-        "correct_refusal_rate": round((n_indet - missed_refusal)
-                                      / max(1, n_indet), 4),
+        "correct_refusal_rate": round((n_indet - missed_refusal) / max(1, n_indet), 4),
         "over_refusal": over_refusal,
-        "coverage": round(sum(1 for r in rows if r["got"] != "indeterminate")
-                          / max(1, len(cases)), 4),
+        "coverage": round(
+            sum(1 for r in rows if r["got"] != "indeterminate") / max(1, len(cases)), 4
+        ),
         "rows": rows,
         "metric_note": (
             "accuracy is the least informative number here: a reasoner that "
             "always answers CONFORMANT scores well on a conformant-heavy "
             "suite while being dangerous. false_conformant_rate is the figure "
-            "a conformance tool is judged on."),
+            "a conformance tool is judged on."
+        ),
     }
 
 
-def run_comparison(out: Path | None = None,
-                   extractor: Callable[[str], Spec] | None = None) -> dict:
+def run_comparison(
+    out: Path | None = None, extractor: Callable[[str], Spec] | None = None
+) -> dict[str, Any]:
     cases = build_benchmark()
-    variants = [SymbolicReasoner(), StubReasoner(), HybridReasoner(extractor)]
+    variants: list[Reasoner] = [SymbolicReasoner(), StubReasoner(), HybridReasoner(extractor)]
     results = {v.name: score(v, cases) for v in variants}
     summary = {
         "cases": len(cases),
-        "categories": {c: sum(1 for x in cases if x.category == c)
-                       for c in sorted({x.category for x in cases})},
+        "categories": {
+            c: sum(1 for x in cases if x.category == c) for c in sorted({x.category for x in cases})
+        },
         "variants": results,
         "caveat": (
             "llm_only is a stub, not a model: the 98.3M model cannot follow "
             "instructions well enough to produce verdicts, which B4's gate "
             "measures. Its numbers show the harness works and what an "
-            "over-confident reasoner looks like; they are not a model result."),
+            "over-confident reasoner looks like; they are not a model result."
+        ),
     }
     if out:
         Path(out).write_text(json.dumps(summary, indent=2))

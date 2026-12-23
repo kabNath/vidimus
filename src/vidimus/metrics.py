@@ -35,7 +35,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import numpy as np
 
@@ -50,7 +50,6 @@ from vidimus.audit.uncertainty import (
 
 __all__ = [
     "AGREEMENT_FLOOR",
-    "wilson_interval",
     "Z_EXACT_95",
     "MetricComparison",
     "agreement",
@@ -61,6 +60,7 @@ __all__ = [
     "interval_width",
     "is_separated",
     "minimum_n_for_width",
+    "wilson_interval",
 ]
 
 
@@ -110,9 +110,12 @@ def wilson_interval(k: float, n: int, z: float = 1.96) -> tuple[float, float]:
     return (max(0.0, centre - half), min(1.0, centre + half))
 
 
-def agreement(ratings: Sequence[Sequence[int]] | Sequence[int],
-              *, other: Sequence[int] | None = None,
-              level: str = "nominal") -> dict:
+def agreement(
+    ratings: Sequence[Sequence[int]] | Sequence[int],
+    *,
+    other: Sequence[int] | None = None,
+    level: str = "nominal",
+) -> dict[str, Any]:
     """Inter-rater agreement, with the coefficient chosen by the data shape.
 
     Two raters over the same items -> Cohen's kappa.
@@ -124,31 +127,47 @@ def agreement(ratings: Sequence[Sequence[int]] | Sequence[int],
     not interchangeable and a receipt that names only a number hides which was
     used.
     """
+    # `ratings` carries either shape and the branch decides which; the casts
+    # record that, rather than widening the public signature to Any.
     if other is not None:
-        a = list(ratings)  # type: ignore[arg-type]
+        a = [int(x) for x in cast("Sequence[int]", ratings)]
         value = cohens_kappa(a, list(other))
-        return {"coefficient": "cohens_kappa", "value": value,
-                "n_items": len(a), "n_raters": 2}
-    rows = [list(r) for r in ratings]  # type: ignore[union-attr]
+        return {"coefficient": "cohens_kappa", "value": value, "n_items": len(a), "n_raters": 2}
+    rows = [list(r) for r in cast("Sequence[Sequence[int]]", ratings)]
     if not rows:
         raise ValueError("no ratings")
     if level != "nominal" or any(None in r for r in rows):
-        value = krippendorff_alpha(rows, level=level)
-        return {"coefficient": "krippendorff_alpha", "value": value,
-                "level": level, "n_items": len(rows)}
-    value = fleiss_kappa(rows)
-    return {"coefficient": "fleiss_kappa", "value": value,
+        # krippendorff_alpha takes missing ratings, so its row type admits
+        # None; list is invariant, so the rows are rebuilt rather than cast.
+        wide: list[list[float | None]] = [list(r) for r in rows]
+        value = krippendorff_alpha(wide, level=level)
+        return {
+            "coefficient": "krippendorff_alpha",
+            "value": value,
+            "level": level,
             "n_items": len(rows),
-            "n_raters": int(sum(rows[0])) if rows[0] else 0}
+        }
+    value = fleiss_kappa(rows)
+    return {
+        "coefficient": "fleiss_kappa",
+        "value": value,
+        "n_items": len(rows),
+        "n_raters": sum(rows[0]) if rows[0] else 0,
+    }
 
 
-def calibrate(name: str, samples: Sequence[float], *,
-              method: Literal["llm_judge", "heuristic", "human"],
-              judges: Sequence[str] = (),
-              judge_ratings: Sequence[Sequence[int]] | None = None,
-              statistic: Callable[[np.ndarray], float] = np.mean,
-              iterations: int = 1000, confidence: float = 0.95,
-              seed: int | None = None) -> tuple[CalibratedMetric, dict]:
+def calibrate(
+    name: str,
+    samples: Sequence[float],
+    *,
+    method: Literal["llm_judge", "heuristic", "human"],
+    judges: Sequence[str] = (),
+    judge_ratings: Sequence[Sequence[int]] | None = None,
+    statistic: Callable[[np.ndarray], float] = np.mean,
+    iterations: int = 1000,
+    confidence: float = 0.95,
+    seed: int | None = None,
+) -> tuple[CalibratedMetric, dict[str, Any]]:
     """Build a CalibratedMetric from per-item measurements.
 
     Returns the metric and a diagnostics dict. The diagnostics are not part of
@@ -161,16 +180,20 @@ def calibrate(name: str, samples: Sequence[float], *,
     that the interval describes a quantity the judges do not agree on.
     """
     if not samples:
-        raise ValueError("no samples: a metric needs the per-item values it "
-                         "was computed from, not a point estimate")
+        raise ValueError(
+            "no samples: a metric needs the per-item values it "
+            "was computed from, not a point estimate"
+        )
     if method == "llm_judge" and not judges:
-        raise ValueError("an llm_judge metric must name its judges: a judge "
-                         "metric without its judges cannot be reproduced or "
-                         "audited")
+        raise ValueError(
+            "an llm_judge metric must name its judges: a judge "
+            "metric without its judges cannot be reproduced or "
+            "audited"
+        )
 
-    ci: BootstrapCI = bootstrap_ci(list(samples), statistic=statistic,
-                                   iterations=iterations,
-                                   confidence=confidence, seed=seed)
+    ci: BootstrapCI = bootstrap_ci(
+        list(samples), statistic=statistic, iterations=iterations, confidence=confidence, seed=seed
+    )
     agr = None
     agr_detail: dict[str, Any] = {}
     if judge_ratings is not None:
@@ -178,31 +201,48 @@ def calibrate(name: str, samples: Sequence[float], *,
         agr = agr_detail["value"]
 
     metric = CalibratedMetric(
-        name=name, point_estimate=ci.point_estimate, ci_low=ci.ci_low,
-        ci_high=ci.ci_high, n=ci.n, method=method, judges=list(judges),
-        judge_agreement=agr, bootstrap_iterations=ci.iterations)
+        name=name,
+        point_estimate=ci.point_estimate,
+        ci_low=ci.ci_low,
+        ci_high=ci.ci_high,
+        n=ci.n,
+        method=method,
+        judges=list(judges),
+        judge_agreement=agr,
+        bootstrap_iterations=ci.iterations,
+    )
 
     width = ci.ci_high - ci.ci_low
     notes = []
     if ci.n < 30:
-        notes.append(f"n={ci.n} is small; a bootstrap interval below about 30 "
-                     f"samples is itself unreliable, because resampling cannot "
-                     f"manufacture information the sample does not contain")
+        notes.append(
+            f"n={ci.n} is small; a bootstrap interval below about 30 "
+            f"samples is itself unreliable, because resampling cannot "
+            f"manufacture information the sample does not contain"
+        )
     if width > 0.2:
-        notes.append(f"the interval spans {width:.3f}; a decision that would "
-                     f"change across this range is not supported by it")
+        notes.append(
+            f"the interval spans {width:.3f}; a decision that would "
+            f"change across this range is not supported by it"
+        )
     if agr is not None and agr < AGREEMENT_FLOOR:
-        notes.append(f"judge agreement is {agr:.3f}, below the "
-                     f"{AGREEMENT_FLOOR} reporting floor: this interval "
-                     f"describes a quantity the judges do not agree on, so it "
-                     f"measures the judges more than the system")
+        notes.append(
+            f"judge agreement is {agr:.3f}, below the "
+            f"{AGREEMENT_FLOOR} reporting floor: this interval "
+            f"describes a quantity the judges do not agree on, so it "
+            f"measures the judges more than the system"
+        )
     if seed is None:
-        notes.append("no seed was given, so the bootstrap bounds are not "
-                     "reproducible; pass seed= for a figure that goes in a "
-                     "signed record")
+        notes.append(
+            "no seed was given, so the bootstrap bounds are not "
+            "reproducible; pass seed= for a figure that goes in a "
+            "signed record"
+        )
 
     return metric, {
-        "n": ci.n, "interval_width": width, "confidence": confidence,
+        "n": ci.n,
+        "interval_width": width,
+        "confidence": confidence,
         "agreement": agr_detail or None,
         "reliable": not notes,
         "caveats": notes,
@@ -230,15 +270,25 @@ class MetricComparison:
     p_value: float | None = None
     paired: bool = False
 
-    def to_dict(self) -> dict:
-        return {"a": self.a, "b": self.b, "difference": self.difference,
-                "separated": self.separated, "p_value": self.p_value,
-                "paired": self.paired, "verdict": self.verdict}
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "a": self.a,
+            "b": self.b,
+            "difference": self.difference,
+            "separated": self.separated,
+            "p_value": self.p_value,
+            "paired": self.paired,
+            "verdict": self.verdict,
+        }
 
 
-def compare(a: CalibratedMetric, b: CalibratedMetric, *,
-            a_samples: Sequence[float] | None = None,
-            b_samples: Sequence[float] | None = None) -> MetricComparison:
+def compare(
+    a: CalibratedMetric,
+    b: CalibratedMetric,
+    *,
+    a_samples: Sequence[float] | None = None,
+    b_samples: Sequence[float] | None = None,
+) -> MetricComparison:
     """Compare two metrics, paired when the per-item samples allow it.
 
     With samples over the SAME items in the same order the comparison is
@@ -249,8 +299,12 @@ def compare(a: CalibratedMetric, b: CalibratedMetric, *,
     diff = a.point_estimate - b.point_estimate
     sep = is_separated(a, b)
 
-    if (a_samples is not None and b_samples is not None
-            and len(a_samples) == len(b_samples) and a_samples):
+    if (
+        a_samples is not None
+        and b_samples is not None
+        and len(a_samples) == len(b_samples)
+        and a_samples
+    ):
         # Exact two-sided sign test on the discordant pairs: the same test
         # McNemar applies to binary outcomes, valid here without assuming a
         # distribution for the differences.
@@ -260,37 +314,60 @@ def compare(a: CalibratedMetric, b: CalibratedMetric, *,
         n_d = pos + neg
         if n_d == 0:
             return MetricComparison(
-                a.name, b.name, diff, False, paired=True, p_value=1.0,
-                verdict="the two metrics agree on every item; nothing to test")
+                a.name,
+                b.name,
+                diff,
+                False,
+                paired=True,
+                p_value=1.0,
+                verdict="the two metrics agree on every item; nothing to test",
+            )
         tail = sum(math.comb(n_d, i) for i in range(min(pos, neg) + 1))
-        p = min(1.0, 2 * tail / 2 ** n_d)
+        p = min(1.0, 2 * tail / 2**n_d)
         return MetricComparison(
-            a.name, b.name, diff, p < 0.05, paired=True, p_value=p,
-            verdict=(f"paired on {len(a_samples)} items: {pos} favour "
-                     f"{a.name}, {neg} favour {b.name}, exact two-sided "
-                     f"p={p:.4f}. "
-                     + ("A difference this size is unlikely to be sampling "
-                        "noise." if p < 0.05 else
-                        "This sample does not separate them.")))
+            a.name,
+            b.name,
+            diff,
+            p < 0.05,
+            paired=True,
+            p_value=p,
+            verdict=(
+                f"paired on {len(a_samples)} items: {pos} favour "
+                f"{a.name}, {neg} favour {b.name}, exact two-sided "
+                f"p={p:.4f}. "
+                + (
+                    "A difference this size is unlikely to be sampling noise."
+                    if p < 0.05
+                    else "This sample does not separate them."
+                )
+            ),
+        )
 
     if sep:
-        verdict = (f"intervals do not overlap ({a.point_estimate:.4f} "
-                   f"[{a.ci_low:.4f},{a.ci_high:.4f}] vs "
-                   f"{b.point_estimate:.4f} [{b.ci_low:.4f},{b.ci_high:.4f}]). "
-                   f"Non-overlap is conservative; a paired test on the same "
-                   f"items would be more sensitive.")
+        verdict = (
+            f"intervals do not overlap ({a.point_estimate:.4f} "
+            f"[{a.ci_low:.4f},{a.ci_high:.4f}] vs "
+            f"{b.point_estimate:.4f} [{b.ci_low:.4f},{b.ci_high:.4f}]). "
+            f"Non-overlap is conservative; a paired test on the same "
+            f"items would be more sensitive."
+        )
     else:
-        verdict = (f"intervals overlap: this sample cannot separate "
-                   f"{a.name} from {b.name}. That is not a tie and not a "
-                   f"difference. Pass the per-item samples for a paired test, "
-                   f"or see minimum_n_for_width for the sample size that "
-                   f"would.")
+        verdict = (
+            f"intervals overlap: this sample cannot separate "
+            f"{a.name} from {b.name}. That is not a tie and not a "
+            f"difference. Pass the per-item samples for a paired test, "
+            f"or see minimum_n_for_width for the sample size that "
+            f"would."
+        )
     return MetricComparison(a.name, b.name, diff, sep, verdict=verdict)
 
 
-def compare_many(metrics: Sequence[CalibratedMetric], *,
-                 samples: dict[str, Sequence[float]] | None = None,
-                 alpha: float = 0.05) -> dict:
+def compare_many(
+    metrics: Sequence[CalibratedMetric],
+    *,
+    samples: dict[str, Sequence[float]] | None = None,
+    alpha: float = 0.05,
+) -> dict[str, Any]:
     """Every pair, with Holm across the family of tests.
 
     k pairwise comparisons at alpha expect k*alpha false positives. Six
@@ -306,11 +383,10 @@ def compare_many(metrics: Sequence[CalibratedMetric], *,
     by_name = {m.name: m for m in metrics}
     results = []
     for i, a in enumerate(names):
-        for b in names[i + 1:]:
+        for b in names[i + 1 :]:
             sa = (samples or {}).get(a)
             sb = (samples or {}).get(b)
-            results.append(compare(by_name[a], by_name[b],
-                                   a_samples=sa, b_samples=sb).to_dict())
+            results.append(compare(by_name[a], by_name[b], a_samples=sa, b_samples=sb).to_dict())
 
     tested = [r for r in results if r["p_value"] is not None]
     order = sorted(range(len(tested)), key=lambda i: tested[i]["p_value"])
@@ -337,17 +413,25 @@ def compare_many(metrics: Sequence[CalibratedMetric], *,
         "separated_after_holm": [f"{r['a']} vs {r['b']}" for r in survivors],
         "summary": (
             f"{len(results)} pairwise comparisons, {m} of them paired. "
-            + (f"{len(survivors)} survive Holm correction."
-               if m else
-               "None could be tested: per-item samples were not supplied, so "
-               "only the conservative interval test was available.")),
+            + (
+                f"{len(survivors)} survive Holm correction."
+                if m
+                else "None could be tested: per-item samples were not supplied, so "
+                "only the conservative interval test was available."
+            )
+        ),
     }
 
 
-def combine(name: str, parts: dict[str, Sequence[float]], *,
-            weights: dict[str, float] | None = None,
-            method: Literal["llm_judge", "heuristic", "human"] = "heuristic",
-            seed: int | None = None, **kw) -> tuple[CalibratedMetric, dict]:
+def combine(
+    name: str,
+    parts: dict[str, Sequence[float]],
+    *,
+    weights: dict[str, float] | None = None,
+    method: Literal["llm_judge", "heuristic", "human"] = "heuristic",
+    seed: int | None = None,
+    **kw: Any,
+) -> tuple[CalibratedMetric, dict[str, Any]]:
     """Combine several measurements into one metric, from their SAMPLES.
 
     Averaging the parts' confidence intervals is not available here, and that
@@ -362,8 +446,10 @@ def combine(name: str, parts: dict[str, Sequence[float]], *,
         raise ValueError("no parts to combine")
     missing = [k for k, v in parts.items() if not v]
     if missing:
-        raise ValueError(f"parts with no samples: {missing}. combine() needs "
-                         f"the per-item values; it cannot work from intervals.")
+        raise ValueError(
+            f"parts with no samples: {missing}. combine() needs "
+            f"the per-item values; it cannot work from intervals."
+        )
     if weights:
         unknown = set(weights) - set(parts)
         if unknown:
@@ -378,22 +464,23 @@ def combine(name: str, parts: dict[str, Sequence[float]], *,
         # fractional weight is applied by scaling the repeat count, which the
         # diagnostics record so the effective n is never mistaken for the
         # number of distinct measurements.
-        reps = max(1, int(round(w)))
+        reps = max(1, round(w))
         pooled.extend(list(vals) * reps)
 
     metric, diag = calibrate(name, pooled, method=method, seed=seed, **kw)
     diag["combined_from"] = {k: len(v) for k, v in parts.items()}
     diag["weights"] = weights or dict.fromkeys(parts, 1.0)
-    diag["caveats"] = list(diag["caveats"]) + [
+    diag["caveats"] = [
+        *diag["caveats"],
         f"combined from {len(parts)} parts by pooling their per-item samples; "
         f"the effective n ({metric.n}) reflects any weighting, not the number "
-        f"of distinct measurements ({sum(len(v) for v in parts.values())})"]
+        f"of distinct measurements ({sum(len(v) for v in parts.values())})",
+    ]
     diag["reliable"] = False if weights else diag["reliable"]
     return metric, diag
 
 
-def minimum_n_for_width(p: float, width: float, *,
-                        confidence: float = 0.95) -> int:
+def minimum_n_for_width(p: float, width: float, *, confidence: float = 0.95) -> int:
     """Sample size for a normal-approximation interval of the given width.
 
     An estimate, not a guarantee: it uses the normal approximation, which is
@@ -406,7 +493,6 @@ def minimum_n_for_width(p: float, width: float, *,
         raise ValueError("width must be positive")
     z = {0.90: 1.645, 0.95: 1.96, 0.99: 2.576}.get(confidence)
     if z is None:
-        raise ValueError(f"confidence must be one of 0.90, 0.95, 0.99, "
-                         f"got {confidence}")
+        raise ValueError(f"confidence must be one of 0.90, 0.95, 0.99, got {confidence}")
     var = max(p * (1 - p), 1e-6)
     return max(1, math.ceil(4 * z * z * var / (width * width)))

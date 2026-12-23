@@ -44,9 +44,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
-from vidimus.neurosym.core import (Literal, Modality, NumericConstraint, Rule,
-                                   Spec, extract)
+from vidimus.neurosym.core import Literal, Modality, Rule, Spec, extract
 
 __all__ = [
     "CONTROLLED_CASES",
@@ -54,8 +54,8 @@ __all__ = [
     "ExtractionScore",
     "extract_all",
     "extract_propositional",
-    "score_extraction",
     "run_extraction_benchmark",
+    "score_extraction",
 ]
 
 
@@ -70,15 +70,15 @@ _CAPABILITY = re.compile(
     r"(?P<verb>support|implement|provide|transmit|accept|reject|use|enable)\s+"
     r"(?P<object>[a-z0-9][a-z0-9 \-_/]{2,60}?)"
     r"(?=\s*(?:\.|,|;|$|when|if|unless|while|for |in |with ))",
-    re.IGNORECASE)
+    re.IGNORECASE,
+)
 
 _NEGATED = re.compile(r"\b(?:shall|must|should|may)\s+not\s+", re.IGNORECASE)
 
 #: Sentences that look like requirements and are not. A conditional without a
 #: stated antecedent cannot be checked, and treating it as unconditional is
 #: the misparse that turns "shall support X when Y" into "shall support X".
-_CONDITIONAL = re.compile(r"\b(?:when|if|unless|provided that|in case|except)\b",
-                          re.IGNORECASE)
+_CONDITIONAL = re.compile(r"\b(?:when|if|unless|provided that|in case|except)\b", re.IGNORECASE)
 
 #: Every modal verb occurrence in a sentence. Found by an adversarial case:
 #: "The UE shall support CA and shall not exceed 23 dBm" carries TWO
@@ -102,8 +102,7 @@ def _symbol(verb: str, obj: str) -> str:
     return f"{verb.strip().lower()}_{slug}"
 
 
-def extract_propositional(text: str, *, prefix: str = "p"
-                          ) -> tuple[Spec, list[str]]:
+def extract_propositional(text: str, *, prefix: str = "p") -> tuple[Spec, list[str]]:
     """Capability and prohibition requirements, as propositional rules.
 
     Returns (spec, unparsed). A sentence with a modality but no recognised
@@ -118,8 +117,7 @@ def extract_propositional(text: str, *, prefix: str = "p"
 
     for i, raw in enumerate(sentences):
         low = raw.lower()
-        has_modality = any(f" {m} " in f" {low} "
-                           for m in ("shall", "must", "should", "may"))
+        has_modality = any(f" {m} " in f" {low} " for m in ("shall", "must", "should", "may"))
         if not has_modality:
             unparsed.append(raw)
             continue
@@ -130,14 +128,16 @@ def extract_propositional(text: str, *, prefix: str = "p"
                 f"than one requirement and splitting them is not attempted. "
                 f"Extracting one would take the polarity of whichever matched "
                 f"first, which inverted a mandatory capability into a "
-                f"prohibition in testing]")
+                f"prohibition in testing]"
+            )
             continue
 
         if _CONDITIONAL.search(raw):
             unparsed.append(
                 f"{raw}  [conditional: the antecedent is not extracted, and "
                 f"asserting the consequent unconditionally would be a wrong "
-                f"premise]")
+                f"premise]"
+            )
             continue
 
         m = _CAPABILITY.search(raw)
@@ -146,21 +146,29 @@ def extract_propositional(text: str, *, prefix: str = "p"
             continue
 
         negated = bool(_NEGATED.search(raw))
-        mod = (Modality.PROHIBITED if negated else
-               Modality.MANDATORY if re.search(r"\b(?:shall|must)\b", low)
-               else Modality.RECOMMENDED if " should " in f" {low} "
-               else Modality.OPTIONAL)
+        mod = (
+            Modality.PROHIBITED
+            if negated
+            else Modality.MANDATORY
+            if re.search(r"\b(?:shall|must)\b", low)
+            else Modality.RECOMMENDED
+            if " should " in f" {low} "
+            else Modality.OPTIONAL
+        )
         sym = _symbol(m.group("verb"), m.group("object"))
-        spec.rules.append(Rule(
-            rule_id=f"{prefix}{i}",
-            antecedent=[],
-            consequent=Literal(sym, negated=negated),
-            modality=mod,
-            source=raw))
+        spec.rules.append(
+            Rule(
+                rule_id=f"{prefix}{i}",
+                antecedent=(),
+                consequent=Literal(sym, negated=negated),
+                modality=mod,
+                source=raw,
+            )
+        )
     return spec, unparsed
 
 
-def extract_all(text: str) -> tuple[Spec, list[str], dict]:
+def extract_all(text: str) -> tuple[Spec, list[str], dict[str, Any]]:
     """Numeric and propositional extraction together.
 
     A sentence unparsed by BOTH is genuinely unparsed; one parsed by either is
@@ -183,7 +191,8 @@ def extract_all(text: str) -> tuple[Spec, list[str], dict]:
         prop_unparsed.append(
             f"{x}  [multiple modal verbs: both the numeric and the "
             f"propositional extractor abstain, because extracting either half "
-            f"alone leaves the other requirement silently unchecked]")
+            f"alone leaves the other requirement silently unchecked]"
+        )
 
     merged = Spec()
     merged.numeric.extend(num_spec.numeric)
@@ -196,21 +205,25 @@ def extract_all(text: str) -> tuple[Spec, list[str], dict]:
     def _head(s: str) -> str:
         return s.split("  [")[0]
 
-    parsed_sources = {c.source for c in merged.numeric} | {
-        r.source for r in merged.rules}
-    still = [u for u in num_unparsed
-             if _head(u) not in parsed_sources]
-    still_prop = [u for u in prop_unparsed
-                  if _head(u) not in parsed_sources
-                  and _head(u) not in {_head(x) for x in still}]
+    parsed_sources = {c.source for c in merged.numeric} | {r.source for r in merged.rules}
+    still = [u for u in num_unparsed if _head(u) not in parsed_sources]
+    still_prop = [
+        u
+        for u in prop_unparsed
+        if _head(u) not in parsed_sources and _head(u) not in {_head(x) for x in still}
+    ]
     unparsed = still + still_prop
 
-    return merged, unparsed, {
-        "numeric_constraints": len(merged.numeric),
-        "propositional_rules": len(merged.rules),
-        "unparsed": len(unparsed),
-        "conditional_abstentions": sum(1 for u in unparsed if "[conditional:" in u),
-    }
+    return (
+        merged,
+        unparsed,
+        {
+            "numeric_constraints": len(merged.numeric),
+            "propositional_rules": len(merged.rules),
+            "unparsed": len(unparsed),
+            "conditional_abstentions": sum(1 for u in unparsed if "[conditional:" in u),
+        },
+    )
 
 
 # --------------------------------------------------------------------------
@@ -225,6 +238,7 @@ class ExtractionCase:
     expect_abstain=True and a non-zero expectation is a contradiction and the
     scorer refuses it.
     """
+
     name: str
     text: str
     expect_numeric: int = 0
@@ -235,87 +249,105 @@ class ExtractionCase:
 
 CONTROLLED_CASES: list[ExtractionCase] = [
     # --- numeric, which the original extractor already handled ---
-    ExtractionCase("numeric_upper", "The UE shall not exceed 23 dBm.",
-                   expect_numeric=1,
-                   note="threshold with an explicit comparison phrase"),
-    ExtractionCase("numeric_lower",
-                   "The throughput must be at least 100 Mbps.",
-                   expect_numeric=1),
-
+    ExtractionCase(
+        "numeric_upper",
+        "The UE shall not exceed 23 dBm.",
+        expect_numeric=1,
+        note="threshold with an explicit comparison phrase",
+    ),
+    ExtractionCase("numeric_lower", "The throughput must be at least 100 Mbps.", expect_numeric=1),
     # --- propositional: the gap this module closes ---
-    ExtractionCase("capability_plain",
-                   "The UE shall support carrier aggregation.",
-                   expect_rules=1,
-                   note="most of a real specification looks like this"),
-    ExtractionCase("capability_prohibited",
-                   "The device shall not transmit control data.",
-                   expect_rules=1),
-    ExtractionCase("capability_recommended",
-                   "The gNB should provide fallback signalling.",
-                   expect_rules=1),
-    ExtractionCase("capability_optional",
-                   "The UE may use extended headers.",
-                   expect_rules=1),
-
+    ExtractionCase(
+        "capability_plain",
+        "The UE shall support carrier aggregation.",
+        expect_rules=1,
+        note="most of a real specification looks like this",
+    ),
+    ExtractionCase(
+        "capability_prohibited", "The device shall not transmit control data.", expect_rules=1
+    ),
+    ExtractionCase(
+        "capability_recommended", "The gNB should provide fallback signalling.", expect_rules=1
+    ),
+    ExtractionCase("capability_optional", "The UE may use extended headers.", expect_rules=1),
     # --- cases where abstaining is correct ---
-    ExtractionCase("conditional",
-                   "The UE shall support beamforming when the band is n78.",
-                   expect_abstain=True,
-                   note="the antecedent is not extracted; asserting the "
-                        "consequent unconditionally would be a wrong premise"),
-    ExtractionCase("no_modality",
-                   "Carrier aggregation improves throughput.",
-                   expect_abstain=True,
-                   note="descriptive prose, not a requirement"),
-    ExtractionCase("unknown_verb",
-                   "The UE shall gracefully degrade its service.",
-                   expect_abstain=True,
-                   note="verb outside the closed set; widening the set to "
-                        "catch it would start matching non-requirements"),
-    ExtractionCase("definition",
-                   "A bandwidth part is a contiguous set of resource blocks.",
-                   expect_abstain=True),
-
+    ExtractionCase(
+        "conditional",
+        "The UE shall support beamforming when the band is n78.",
+        expect_abstain=True,
+        note="the antecedent is not extracted; asserting the "
+        "consequent unconditionally would be a wrong premise",
+    ),
+    ExtractionCase(
+        "no_modality",
+        "Carrier aggregation improves throughput.",
+        expect_abstain=True,
+        note="descriptive prose, not a requirement",
+    ),
+    ExtractionCase(
+        "unknown_verb",
+        "The UE shall gracefully degrade its service.",
+        expect_abstain=True,
+        note="verb outside the closed set; widening the set to "
+        "catch it would start matching non-requirements",
+    ),
+    ExtractionCase(
+        "definition",
+        "A bandwidth part is a contiguous set of resource blocks.",
+        expect_abstain=True,
+    ),
     # --- adversarial: written to BREAK the extractor, not to confirm it.
     # The first set above was written alongside the extractor, so 10/10 on it
     # measured coverage of what was anticipated, not correctness. These were
     # written afterwards to find failures, and two of them did.
-    ExtractionCase("two_requirements_one_sentence",
-                   "The UE shall support CA and shall not exceed 23 dBm.",
-                   expect_abstain=True,
-                   note="FOUND A DEFECT: the capability pattern swallowed "
-                        "both clauses into one symbol and took the polarity "
-                        "of the second, turning a mandatory capability into a "
-                        "prohibition. Now abstains on multiple modals."),
-    ExtractionCase("exception_clause",
-                   "The UE shall support CA, except in band n1.",
-                   expect_abstain=True,
-                   note="an exception is an unextracted antecedent"),
-    ExtractionCase("passive_voice",
-                   "Carrier aggregation shall be supported by the UE.",
-                   expect_abstain=True,
-                   note="abstains: the verb follows the modal in active voice "
-                        "only. A miss, not a misparse"),
-    ExtractionCase("double_modality",
-                   "The UE shall not be required to support X.",
-                   expect_abstain=True),
-    ExtractionCase("reference_only",
-                   "The UE shall comply with clause 5.3.2.",
-                   expect_abstain=True,
-                   note="nothing checkable without resolving the reference"),
-    ExtractionCase("deontic_in_a_definition",
-                   "A compliant UE is one that shall support CA.",
-                   expect_abstain=True),
-    ExtractionCase("negation_inside_the_object",
-                   "The UE shall support non-standalone mode.",
-                   expect_rules=1,
-                   note="'non-' in the object must NOT become a negated "
-                        "literal; checked because it nearly could"),
-    ExtractionCase("nested_clause",
-                   "The UE, which may support CA, shall transmit data.",
-                   expect_abstain=True,
-                   note="two modals, so it abstains -- the nested 'may' would "
-                        "otherwise be lost silently"),
+    ExtractionCase(
+        "two_requirements_one_sentence",
+        "The UE shall support CA and shall not exceed 23 dBm.",
+        expect_abstain=True,
+        note="FOUND A DEFECT: the capability pattern swallowed "
+        "both clauses into one symbol and took the polarity "
+        "of the second, turning a mandatory capability into a "
+        "prohibition. Now abstains on multiple modals.",
+    ),
+    ExtractionCase(
+        "exception_clause",
+        "The UE shall support CA, except in band n1.",
+        expect_abstain=True,
+        note="an exception is an unextracted antecedent",
+    ),
+    ExtractionCase(
+        "passive_voice",
+        "Carrier aggregation shall be supported by the UE.",
+        expect_abstain=True,
+        note="abstains: the verb follows the modal in active voice only. A miss, not a misparse",
+    ),
+    ExtractionCase(
+        "double_modality", "The UE shall not be required to support X.", expect_abstain=True
+    ),
+    ExtractionCase(
+        "reference_only",
+        "The UE shall comply with clause 5.3.2.",
+        expect_abstain=True,
+        note="nothing checkable without resolving the reference",
+    ),
+    ExtractionCase(
+        "deontic_in_a_definition",
+        "A compliant UE is one that shall support CA.",
+        expect_abstain=True,
+    ),
+    ExtractionCase(
+        "negation_inside_the_object",
+        "The UE shall support non-standalone mode.",
+        expect_rules=1,
+        note="'non-' in the object must NOT become a negated "
+        "literal; checked because it nearly could",
+    ),
+    ExtractionCase(
+        "nested_clause",
+        "The UE, which may support CA, shall transmit data.",
+        expect_abstain=True,
+        note="two modals, so it abstains -- the nested 'may' would otherwise be lost silently",
+    ),
 ]
 
 
@@ -328,9 +360,9 @@ class ExtractionScore:
     spurious: int = 0
     correct_abstentions: int = 0
     wrong_abstentions: int = 0
-    per_case: list[dict] = field(default_factory=list)
+    per_case: list[dict[str, Any]] = field(default_factory=list)
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         n = max(1, self.total_cases)
         return {
             "total_cases": self.total_cases,
@@ -348,11 +380,12 @@ class ExtractionScore:
                 "confidently from a false premise, which is worse than the "
                 "abstention a missed requirement produces. An extractor with "
                 "misparsed=0 and a high miss rate is honest and incomplete; "
-                "the reverse is neither."),
+                "the reverse is neither."
+            ),
         }
 
 
-def score_extraction(cases: list[ExtractionCase] | None = None) -> dict:
+def score_extraction(cases: list[ExtractionCase] | None = None) -> dict[str, Any]:
     """Score extraction against hand-written ground truth."""
     cases = CONTROLLED_CASES if cases is None else cases
     score = ExtractionScore(total_cases=len(cases))
@@ -360,16 +393,20 @@ def score_extraction(cases: list[ExtractionCase] | None = None) -> dict:
     for c in cases:
         if c.expect_abstain and (c.expect_numeric or c.expect_rules):
             raise ValueError(
-                f"case {c.name!r} expects abstention AND output; one of the "
-                f"two is wrong")
-        spec, unparsed, counts = extract_all(c.text)
+                f"case {c.name!r} expects abstention AND output; one of the two is wrong"
+            )
+        _spec, unparsed, counts = extract_all(c.text)
         got_n = counts["numeric_constraints"]
         got_r = counts["propositional_rules"]
-        rec = {"case": c.name, "expected_numeric": c.expect_numeric,
-               "expected_rules": c.expect_rules,
-               "expect_abstain": c.expect_abstain,
-               "got_numeric": got_n, "got_rules": got_r,
-               "unparsed": len(unparsed)}
+        rec = {
+            "case": c.name,
+            "expected_numeric": c.expect_numeric,
+            "expected_rules": c.expect_rules,
+            "expect_abstain": c.expect_abstain,
+            "got_numeric": got_n,
+            "got_rules": got_r,
+            "unparsed": len(unparsed),
+        }
 
         if c.expect_abstain:
             if got_n == 0 and got_r == 0:
@@ -379,8 +416,7 @@ def score_extraction(cases: list[ExtractionCase] | None = None) -> dict:
             else:
                 score.spurious += 1
                 rec["outcome"] = "spurious"
-                rec["why"] = ("produced a constraint where abstaining was "
-                              "correct: " + (c.note or ""))
+                rec["why"] = "produced a constraint where abstaining was correct: " + (c.note or "")
         elif got_n == c.expect_numeric and got_r == c.expect_rules:
             score.exact += 1
             rec["outcome"] = "exact"
@@ -413,7 +449,7 @@ def score_extraction(cases: list[ExtractionCase] | None = None) -> dict:
     return out
 
 
-def run_extraction_benchmark() -> dict:
+def run_extraction_benchmark() -> dict[str, Any]:
     """Extraction, symbolic verification and the final verdict, side by side.
 
     The comparison the workstream asks for: how much of the gap is extraction
@@ -421,12 +457,11 @@ def run_extraction_benchmark() -> dict:
     the solver scores 30/30 on hand-written specs -- so what this measures is
     what reaches it.
     """
-    from vidimus.neurosym.core import evaluate
 
     extraction = score_extraction()
     reached, abstained = 0, 0
     for c in CONTROLLED_CASES:
-        spec, unparsed, counts = extract_all(c.text)
+        _spec, _unparsed, counts = extract_all(c.text)
         if counts["numeric_constraints"] or counts["propositional_rules"]:
             reached += 1
         else:
@@ -438,14 +473,17 @@ def run_extraction_benchmark() -> dict:
             "cases": len(CONTROLLED_CASES),
             "reached_the_solver": reached,
             "abstained_before_the_solver": abstained,
-            "note": ("a case that abstains never reaches the solver, so the "
-                     "solver's 30/30 on hand-written specs is not a statement "
-                     "about end-to-end accuracy -- the extractor decides what "
-                     "it ever sees"),
+            "note": (
+                "a case that abstains never reaches the solver, so the "
+                "solver's 30/30 on hand-written specs is not a statement "
+                "about end-to-end accuracy -- the extractor decides what "
+                "it ever sees"
+            ),
         },
         "summary": (
             f"{extraction['exact']}/{extraction['total_cases']} cases exact, "
             f"{extraction['missed']} missed, {extraction['misparsed']} "
             f"over-extracted, {extraction['spurious']} spurious. "
-            f"{reached} of {len(CONTROLLED_CASES)} reached the solver."),
+            f"{reached} of {len(CONTROLLED_CASES)} reached the solver."
+        ),
     }

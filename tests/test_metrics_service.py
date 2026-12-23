@@ -6,12 +6,16 @@ worth having: anyone can average two intervals, and the result is wrong.
 
 import pytest
 
-from vidimus.audit.schemas import CalibratedMetric
-from vidimus.metrics import (AGREEMENT_FLOOR, agreement, calibrate, combine,
-                             compare, compare_many, interval_width,
-                             is_separated, minimum_n_for_width)
-from vidimus.service import (ServiceConfig, build_envelope, require_token,
-                             service_info)
+from vidimus.metrics import (
+    AGREEMENT_FLOOR,
+    agreement,
+    calibrate,
+    combine,
+    compare,
+    compare_many,
+    minimum_n_for_width,
+)
+from vidimus.service import ServiceConfig, build_envelope, require_token, service_info
 
 
 # ---------------------------------------------------------------------------
@@ -29,7 +33,7 @@ def test_a_judge_metric_must_name_its_judges():
 
 
 def test_small_n_and_wide_intervals_are_flagged():
-    m, d = calibrate("r", [1, 0, 1, 0, 1], method="heuristic", seed=0)
+    _m, d = calibrate("r", [1, 0, 1, 0, 1], method="heuristic", seed=0)
     assert d["reliable"] is False
     assert any("n=5 is small" in c for c in d["caveats"])
     assert any("interval spans" in c for c in d["caveats"])
@@ -42,8 +46,9 @@ def test_an_unseeded_bootstrap_is_flagged_as_irreproducible():
 
 def test_low_judge_agreement_says_it_measures_the_judges():
     ratings = [[2, 1], [1, 2], [2, 1], [1, 2], [2, 1], [1, 2]]  # near-total disagreement
-    m, d = calibrate("j", [1, 0] * 30, method="llm_judge", judges=["a", "b"],
-                     judge_ratings=ratings, seed=0)
+    m, d = calibrate(
+        "j", [1, 0] * 30, method="llm_judge", judges=["a", "b"], judge_ratings=ratings, seed=0
+    )
     assert m.judge_agreement is not None
     assert m.judge_agreement < AGREEMENT_FLOOR
     assert any("measures the judges" in c for c in d["caveats"])
@@ -103,8 +108,7 @@ def test_combine_refuses_to_work_from_intervals():
 
 
 def test_combine_records_the_effective_n_against_the_real_one():
-    m, d = combine("total", {"a": [1, 0] * 20, "b": [1] * 30},
-                   weights={"a": 2.0, "b": 1.0}, seed=0)
+    m, d = combine("total", {"a": [1, 0] * 20, "b": [1] * 30}, weights={"a": 2.0, "b": 1.0}, seed=0)
     assert d["combined_from"] == {"a": 40, "b": 30}
     assert m.n == 110  # 40*2 + 30
     assert any("effective n" in c for c in d["caveats"])
@@ -121,11 +125,10 @@ def test_combine_rejects_unknown_or_negative_weights():
 def test_compare_many_applies_holm_across_the_family():
     """Six metrics is fifteen tests; at alpha=0.05 that manufactures a winner."""
     import random
+
     rng = random.Random(0)
-    samples = {f"m{i}": [1 if rng.random() < 0.4 else 0 for _ in range(200)]
-               for i in range(6)}
-    metrics = [calibrate(n, s, method="heuristic", seed=0)[0]
-               for n, s in samples.items()]
+    samples = {f"m{i}": [1 if rng.random() < 0.4 else 0 for _ in range(200)] for i in range(6)}
+    metrics = [calibrate(n, s, method="heuristic", seed=0)[0] for n, s in samples.items()]
     out = compare_many(metrics, samples=samples)
     assert out["n_comparisons"] == 15
     assert out["n_paired"] == 15
@@ -133,8 +136,7 @@ def test_compare_many_applies_holm_across_the_family():
 
 
 def test_compare_many_without_samples_says_nothing_could_be_tested():
-    metrics = [calibrate(n, [1, 0] * 50, method="heuristic", seed=0)[0]
-               for n in ("a", "b")]
+    metrics = [calibrate(n, [1, 0] * 50, method="heuristic", seed=0)[0] for n in ("a", "b")]
     out = compare_many(metrics)
     assert out["n_paired"] == 0
     assert "only the conservative interval test" in out["summary"]
@@ -182,7 +184,9 @@ def test_health_shows_that_a_service_is_open():
 def test_token_comparison_is_constant_time():
     """A byte-by-byte comparison leaks the token prefix through timing."""
     import inspect
+
     from vidimus import service
+
     assert "hmac.compare_digest" in inspect.getsource(service.require_token)
 
 
@@ -195,9 +199,12 @@ def test_a_signed_response_must_state_its_scope():
     """A signature with no stated scope invites integrity to be read as a
     verdict on correctness."""
     with pytest.raises(ValueError, match="what it attests and what it does not"):
-        build_envelope(assessment={"verdict": "conforms"},
-                       attests=[], does_not_attest=[],
-                       signature={"sig": "..."})
+        build_envelope(
+            assessment={"verdict": "conforms"},
+            attests=[],
+            does_not_attest=[],
+            signature={"sig": "..."},
+        )
 
 
 def test_the_envelope_keeps_integrity_and_assessment_apart():
@@ -205,7 +212,10 @@ def test_the_envelope_keeps_integrity_and_assessment_apart():
         assessment={"verdict": "conforms", "confidence": 0.8},
         attests=["this conclusion was reached by this pipeline"],
         does_not_attest=["that the implementation is standards-compliant"],
-        signature={"sig": "abc"}, key_id="k1", verified=True)
+        signature={"sig": "abc"},
+        key_id="k1",
+        verified=True,
+    )
     assert set(env) >= {"assessment", "integrity", "signature", "issued_at"}
     assert env["assessment"]["verdict"] == "conforms"
     assert "verdict" not in env["integrity"]
@@ -227,8 +237,8 @@ def test_load_token_refuses_an_unconfigured_service(monkeypatch):
     """An open service hands a signature from the production key to anyone who
     can reach it, so defaulting to open on an unset variable is not an option."""
     from vidimus.service import AuthConfigError, load_token
-    for v in ("VIDIMUS_AUTH_TOKEN", "VIDIMUS_AUTH_TOKEN_FILE",
-              "VIDIMUS_ALLOW_INSECURE"):
+
+    for v in ("VIDIMUS_AUTH_TOKEN", "VIDIMUS_AUTH_TOKEN_FILE", "VIDIMUS_ALLOW_INSECURE"):
         monkeypatch.delenv(v, raising=False)
     with pytest.raises(AuthConfigError, match="Refusing to start"):
         load_token()
@@ -238,6 +248,7 @@ def test_load_token_reads_a_file_as_well_as_a_variable(tmp_path, monkeypatch):
     """A token in an environment variable is visible in ps, in a container
     inspect, and in any crash dump that captures the environment."""
     from vidimus.service import load_token
+
     monkeypatch.delenv("VIDIMUS_AUTH_TOKEN", raising=False)
     f = tmp_path / "token"
     f.write_text("t" * 40 + "\n")
@@ -249,6 +260,7 @@ def test_load_token_reads_a_file_as_well_as_a_variable(tmp_path, monkeypatch):
 
 def test_load_token_enforces_a_minimum_length(monkeypatch):
     from vidimus.service import MIN_TOKEN_LENGTH, AuthConfigError, load_token
+
     assert MIN_TOKEN_LENGTH == 32
     monkeypatch.setenv("VIDIMUS_AUTH_TOKEN", "short")
     with pytest.raises(AuthConfigError, match="shorter than 32"):
@@ -257,6 +269,7 @@ def test_load_token_enforces_a_minimum_length(monkeypatch):
 
 def test_an_unreadable_token_file_is_a_startup_error(tmp_path, monkeypatch):
     from vidimus.service import AuthConfigError, load_token
+
     monkeypatch.delenv("VIDIMUS_AUTH_TOKEN", raising=False)
     monkeypatch.setenv("VIDIMUS_AUTH_TOKEN_FILE", str(tmp_path / "absent"))
     with pytest.raises(AuthConfigError, match="cannot be read"):
@@ -265,6 +278,7 @@ def test_an_unreadable_token_file_is_a_startup_error(tmp_path, monkeypatch):
 
 def test_the_insecure_escape_hatch_must_be_explicit(monkeypatch):
     from vidimus.service import load_token
+
     for v in ("VIDIMUS_AUTH_TOKEN", "VIDIMUS_AUTH_TOKEN_FILE"):
         monkeypatch.delenv(v, raising=False)
     monkeypatch.setenv("VIDIMUS_ALLOW_INSECURE", "1")
@@ -278,7 +292,9 @@ def test_missing_and_wrong_credentials_get_different_status_codes():
     says 'you have, and you may not'. Answering 401 for a wrong token invites
     a client to retry the same bad token forever."""
     from fastapi import HTTPException
+
     from vidimus.service import TokenPolicy
+
     policy = TokenPolicy("k" * 40, "test")
 
     with pytest.raises(HTTPException) as missing:
@@ -298,13 +314,16 @@ def test_missing_and_wrong_credentials_get_different_status_codes():
 
 def test_a_correct_token_passes_and_a_disabled_policy_lets_everything_through():
     from vidimus.service import TokenPolicy
+
     assert TokenPolicy("k" * 40, "t").check("Bearer " + "k" * 40) is None
     assert TokenPolicy(None, "disabled").check(None) is None
 
 
 def test_the_token_is_never_logged_only_its_fingerprint(caplog):
     import logging
+
     from vidimus.service import TokenPolicy, token_fingerprint
+
     secret = "s" * 40
     with caplog.at_level(logging.WARNING):
         TokenPolicy(secret, "test")
@@ -321,11 +340,13 @@ def test_wilson_at_zero_observations_is_the_whole_interval():
     (0.0, 1.0) and the sidecar returned None. With no observations the
     proportion can be anything in [0, 1]."""
     from vidimus.metrics import wilson_interval
+
     assert wilson_interval(0, 0) == (0.0, 1.0)
 
 
 def test_wilson_matches_the_known_value():
     from vidimus.metrics import wilson_interval
+
     lo, hi = wilson_interval(92, 200)
     assert lo == pytest.approx(0.3923, abs=5e-4)
     assert hi == pytest.approx(0.5292, abs=5e-4)
@@ -335,6 +356,7 @@ def test_wilson_stays_inside_the_unit_interval_at_the_extremes():
     """The normal approximation returns bounds outside [0, 1] here, which is
     where conformance rates usually sit."""
     from vidimus.metrics import wilson_interval
+
     for k, n in ((0, 10), (10, 10), (1, 1000), (999, 1000)):
         lo, hi = wilson_interval(k, n)
         assert 0.0 <= lo <= hi <= 1.0
@@ -342,5 +364,6 @@ def test_wilson_stays_inside_the_unit_interval_at_the_extremes():
 
 def test_wilson_refuses_impossible_counts():
     from vidimus.metrics import wilson_interval
+
     with pytest.raises(ValueError, match=r"must be in \[0, 2\]"):
         wilson_interval(5, 2)

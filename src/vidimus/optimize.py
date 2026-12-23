@@ -37,6 +37,7 @@ WHAT THIS MODULE REFUSES.
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 __all__ = [
     "Allocation",
@@ -57,6 +58,7 @@ class Stratum:
     it came from, because an allocation computed from a guess is not an
     optimal allocation and the receipt must not imply it was.
     """
+
     name: str
     size: int
     sd: float | None = None
@@ -78,15 +80,20 @@ class Allocation:
     expected_width: float
     notes: list[str] = field(default_factory=list)
 
-    def to_dict(self) -> dict:
-        return {"method": self.method, "per_stratum": dict(self.per_stratum),
-                "total": self.total,
-                "expected_variance": self.expected_variance,
-                "expected_width": self.expected_width, "notes": list(self.notes)}
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "method": self.method,
+            "per_stratum": dict(self.per_stratum),
+            "total": self.total,
+            "expected_variance": self.expected_variance,
+            "expected_width": self.expected_width,
+            "notes": list(self.notes),
+        }
 
 
-def _largest_remainder(weights: Mapping[str, float], total: int,
-                       caps: Mapping[str, int]) -> dict[str, int]:
+def _largest_remainder(
+    weights: Mapping[str, float], total: int, caps: Mapping[str, int]
+) -> dict[str, int]:
     """Apportion `total` by weight, exactly, without exceeding each cap.
 
     Rounding each share independently does not sum to the total; the largest
@@ -97,7 +104,7 @@ def _largest_remainder(weights: Mapping[str, float], total: int,
         raise ValueError("all allocation weights are zero")
     s = sum(pos.values())
     raw = {k: total * w / s for k, w in pos.items()}
-    out = {k: min(int(math.floor(v)), caps[k]) for k, v in raw.items()}
+    out = {k: min(math.floor(v), caps[k]) for k, v in raw.items()}
     for k in weights:
         out.setdefault(k, 0)
     remaining = total - sum(out.values())
@@ -130,7 +137,7 @@ def _variance(strata: Sequence[Stratum], alloc: Mapping[str, int]) -> float:
         if n_h <= 0:
             return math.inf
         fpc = max(0.0, (s.size - n_h) / max(1, s.size - 1))
-        var += (w ** 2) * (sd ** 2) / n_h * fpc
+        var += (w**2) * (sd**2) / n_h * fpc
     return var
 
 
@@ -140,18 +147,24 @@ def proportional_allocation(strata: Sequence[Stratum], total: int) -> Allocation
     if total <= 0:
         raise ValueError("total must be positive")
     caps = {s.name: s.size for s in strata}
-    alloc = _largest_remainder({s.name: float(s.size) for s in strata},
-                               total, caps)
+    alloc = _largest_remainder({s.name: float(s.size) for s in strata}, total, caps)
     var = _variance(strata, alloc)
     notes = ["proportional to stratum size; optimal only under equal spread"]
     empty = [k for k, v in alloc.items() if v == 0]
     if empty:
-        notes.append(f"strata receiving no sample: {empty} -- the overall "
-                     f"estimate is undefined until each stratum has at least "
-                     f"one item")
-    return Allocation("proportional", alloc, sum(alloc.values()), var,
-                      2 * 1.96 * math.sqrt(var) if math.isfinite(var) else math.inf,
-                      notes)
+        notes.append(
+            f"strata receiving no sample: {empty} -- the overall "
+            f"estimate is undefined until each stratum has at least "
+            f"one item"
+        )
+    return Allocation(
+        "proportional",
+        alloc,
+        sum(alloc.values()),
+        var,
+        2 * 1.96 * math.sqrt(var) if math.isfinite(var) else math.inf,
+        notes,
+    )
 
 
 def neyman_allocation(strata: Sequence[Stratum], total: int) -> Allocation:
@@ -168,59 +181,77 @@ def neyman_allocation(strata: Sequence[Stratum], total: int) -> Allocation:
             f"Neyman allocation needs a within-stratum standard deviation for "
             f"every stratum; missing for {missing}. Measure them on a pilot "
             f"sample, or use proportional_allocation -- a guessed spread does "
-            f"not produce an optimal allocation, only a confident-looking one.")
+            f"not produce an optimal allocation, only a confident-looking one."
+        )
     guessed = [s.name for s in strata if s.sd_source == "unknown"]
     caps = {s.name: s.size for s in strata}
-    alloc = _largest_remainder({s.name: s.size * (s.sd or 0.0) for s in strata},
-                               total, caps)
+    alloc = _largest_remainder({s.name: s.size * (s.sd or 0.0) for s in strata}, total, caps)
     var = _variance(strata, alloc)
-    notes = [f"Neyman: n_h proportional to N_h*S_h; spreads from "
-             f"{sorted({s.sd_source for s in strata})}"]
+    notes = [
+        f"Neyman: n_h proportional to N_h*S_h; spreads from {sorted({s.sd_source for s in strata})}"
+    ]
     if guessed:
-        notes.append(f"spreads for {guessed} are marked source 'unknown'; the "
-                     f"allocation is only as good as those figures")
+        notes.append(
+            f"spreads for {guessed} are marked source 'unknown'; the "
+            f"allocation is only as good as those figures"
+        )
     empty = [k for k, v in alloc.items() if v == 0]
     if empty:
-        notes.append(f"strata receiving no sample: {empty} -- a stratum with "
-                     f"zero measured spread still needs at least one item for "
-                     f"the overall estimate to be defined")
-    return Allocation("neyman", alloc, sum(alloc.values()), var,
-                      2 * 1.96 * math.sqrt(var) if math.isfinite(var) else math.inf,
-                      notes)
+        notes.append(
+            f"strata receiving no sample: {empty} -- a stratum with "
+            f"zero measured spread still needs at least one item for "
+            f"the overall estimate to be defined"
+        )
+    return Allocation(
+        "neyman",
+        alloc,
+        sum(alloc.values()),
+        var,
+        2 * 1.96 * math.sqrt(var) if math.isfinite(var) else math.inf,
+        notes,
+    )
 
 
-def compare_allocations(strata: Sequence[Stratum], total: int) -> dict:
+def compare_allocations(strata: Sequence[Stratum], total: int) -> dict[str, Any]:
     """Both allocations side by side, with the variance each achieves."""
     prop = proportional_allocation(strata, total)
     try:
         ney = neyman_allocation(strata, total)
     except ValueError as e:
-        return {"proportional": prop.to_dict(), "neyman": None,
-                "neyman_unavailable": str(e),
-                "recommended": "proportional",
-                "summary": ("Neyman is unavailable without measured spreads; "
-                            "proportional allocation is the honest default.")}
+        return {
+            "proportional": prop.to_dict(),
+            "neyman": None,
+            "neyman_unavailable": str(e),
+            "recommended": "proportional",
+            "summary": (
+                "Neyman is unavailable without measured spreads; "
+                "proportional allocation is the honest default."
+            ),
+        }
     better = "neyman" if ney.expected_variance < prop.expected_variance else "proportional"
     if math.isfinite(prop.expected_variance) and prop.expected_variance > 0:
         gain = 1 - ney.expected_variance / prop.expected_variance
     else:
         gain = 0.0
     return {
-        "proportional": prop.to_dict(), "neyman": ney.to_dict(),
+        "proportional": prop.to_dict(),
+        "neyman": ney.to_dict(),
         "recommended": better,
         "variance_reduction": round(gain, 4),
         "summary": (
-            f"Neyman reduces the variance by {gain:.1%} at the same total "
-            f"sample size ({total}). " if gain > 0 else
-            f"Neyman offers no gain here ({gain:.1%}), which means the strata "
+            f"Neyman reduces the variance by {gain:.1%} at the same total sample size ({total}). "
+            if gain > 0
+            else f"Neyman offers no gain here ({gain:.1%}), which means the strata "
             f"have similar spread; proportional allocation is simpler and "
-            f"equally good. ")
+            f"equally good. "
+        )
         + "Both figures assume the supplied spreads are right.",
     }
 
 
-def plan_for_width(population: int, target_width: float, *,
-                   p: float = 0.5, confidence: float = 0.95) -> dict:
+def plan_for_width(
+    population: int, target_width: float, *, p: float = 0.5, confidence: float = 0.95
+) -> dict[str, Any]:
     """Sample size for a target interval width, or a statement that there
     isn't one.
 
@@ -237,32 +268,45 @@ def plan_for_width(population: int, target_width: float, *,
         raise ValueError("confidence must be 0.90, 0.95 or 0.99")
 
     var = max(p * (1 - p), 1e-6)
-    n0 = 4 * z * z * var / (target_width ** 2)
+    n0 = 4 * z * z * var / (target_width**2)
     n = math.ceil(n0 / (1 + (n0 - 1) / population))  # finite population
 
     if n >= population:
         return {
-            "achievable": False, "required_n": math.ceil(n0),
-            "population": population, "target_width": target_width,
-            "note": (f"a {target_width:.3f}-wide interval at p={p} needs about "
-                     f"{math.ceil(n0)} items, more than the whole population "
-                     f"of {population}. Sampling cannot reach this width; "
-                     f"either audit every item, accept a wider interval, or "
-                     f"stratify to reduce the spread."),
+            "achievable": False,
+            "required_n": math.ceil(n0),
+            "population": population,
+            "target_width": target_width,
+            "note": (
+                f"a {target_width:.3f}-wide interval at p={p} needs about "
+                f"{math.ceil(n0)} items, more than the whole population "
+                f"of {population}. Sampling cannot reach this width; "
+                f"either audit every item, accept a wider interval, or "
+                f"stratify to reduce the spread."
+            ),
         }
     return {
-        "achievable": True, "required_n": n, "population": population,
-        "target_width": target_width, "fraction": round(n / population, 4),
-        "note": (f"about {n} of {population} items ({n / population:.1%}) for a "
-                 f"{target_width:.3f}-wide {confidence:.0%} interval at p={p}. "
-                 f"Normal approximation: poor near 0 and 1, and it ignores the "
-                 f"bootstrap's own variability."),
+        "achievable": True,
+        "required_n": n,
+        "population": population,
+        "target_width": target_width,
+        "fraction": round(n / population, 4),
+        "note": (
+            f"about {n} of {population} items ({n / population:.1%}) for a "
+            f"{target_width:.3f}-wide {confidence:.0%} interval at p={p}. "
+            f"Normal approximation: poor near 0 and 1, and it ignores the "
+            f"bootstrap's own variability."
+        ),
     }
 
 
-def value_of_information(current_width: float, threshold_distance: float, *,
-                         cost_per_item: float = 0.0,
-                         current_n: int = 0) -> dict:
+def value_of_information(
+    current_width: float,
+    threshold_distance: float,
+    *,
+    cost_per_item: float = 0.0,
+    current_n: int = 0,
+) -> dict[str, Any]:
     """Can more sampling change the decision?
 
     threshold_distance is how far the point estimate sits from the threshold
@@ -278,13 +322,15 @@ def value_of_information(current_width: float, threshold_distance: float, *,
         return {
             "more_sampling_can_change_the_decision": False,
             "margin": round(threshold_distance - half, 4),
-            "note": (f"the estimate sits {threshold_distance:.4f} from the "
-                     f"threshold and the interval reaches {half:.4f}; the whole "
-                     f"interval lies on one side, so no additional sampling "
-                     f"changes the decision. Halving the width would cost about "
-                     f"{quadruple} items" if quadruple else
-                     "the interval already lies entirely on one side of the "
-                     "threshold")
+            "note": (
+                f"the estimate sits {threshold_distance:.4f} from the "
+                f"threshold and the interval reaches {half:.4f}; the whole "
+                f"interval lies on one side, so no additional sampling "
+                f"changes the decision. Halving the width would cost about "
+                f"{quadruple} items"
+                if quadruple
+                else "the interval already lies entirely on one side of the threshold"
+            )
             + ". Spend the budget elsewhere.",
         }
     needed = (current_width / max(threshold_distance, 1e-9)) ** 2
@@ -293,11 +339,13 @@ def value_of_information(current_width: float, threshold_distance: float, *,
         "more_sampling_can_change_the_decision": True,
         "shortfall": round(half - threshold_distance, 4),
         "approximate_items_needed": extra,
-        "estimated_cost": (round(extra * cost_per_item, 2)
-                           if extra and cost_per_item else None),
-        "note": (f"the interval spans the threshold by "
-                 f"{half - threshold_distance:.4f}, so the decision is not yet "
-                 f"supported. Narrowing an interval is quadratic: a decision "
-                 f"this close needs roughly {needed:.1f}x the current sample"
-                 + (f" (about {extra} more items)" if extra else "") + "."),
+        "estimated_cost": (round(extra * cost_per_item, 2) if extra and cost_per_item else None),
+        "note": (
+            f"the interval spans the threshold by "
+            f"{half - threshold_distance:.4f}, so the decision is not yet "
+            f"supported. Narrowing an interval is quadratic: a decision "
+            f"this close needs roughly {needed:.1f}x the current sample"
+            + (f" (about {extra} more items)" if extra else "")
+            + "."
+        ),
     }

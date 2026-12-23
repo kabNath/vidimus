@@ -7,8 +7,6 @@ asserts that reconciliation catches it and names the offending ids.
 
 from __future__ import annotations
 
-import copy
-
 import pytest
 
 from vidimus.audit.keys import generate_keypair
@@ -37,10 +35,14 @@ def kp():
 
 def make_expected() -> ExpectedManifest:
     return build_expected(
-        run_id="run-1", org_id_sha256=sha256_hex("org-acme"),
+        run_id="run-1",
+        org_id_sha256=sha256_hex("org-acme"),
         source_document_sha256=sha256_hex("impl-doc"),
-        extractor_version="1.4.0", extractor_config_sha256=sha256_hex("cfg"),
-        spec_id="ts38331", spec_version="19.3.0", spec_release="Rel-19",
+        extractor_version="1.4.0",
+        extractor_config_sha256=sha256_hex("cfg"),
+        spec_id="ts38331",
+        spec_version="19.3.0",
+        spec_release="Rel-19",
         items=ITEMS,
     )
 
@@ -49,25 +51,34 @@ def make_completion(exp: ExpectedManifest, ids=None, root="r" * 64) -> Completio
     ids = list(exp.expected_ids) if ids is None else list(ids)
     return CompletionManifest(
         expected_manifest_sha256=manifest_sha256(exp),
-        run_id=exp.run_id, org_id_sha256=exp.org_id_sha256,
+        run_id=exp.run_id,
+        org_id_sha256=exp.org_id_sha256,
         source_document_sha256=exp.source_document_sha256,
-        spec_id=exp.spec_id, spec_version=exp.spec_version,
+        spec_id=exp.spec_id,
+        spec_version=exp.spec_version,
         spec_release=exp.spec_release,
-        verdict_ids=ids, verdict_count=len(ids),
-        committed_count=len(ids), abstention_count=0,
-        merkle_root=root, calibration_version="cal-102be0bdb9d1",
+        verdict_ids=ids,
+        verdict_count=len(ids),
+        committed_count=len(ids),
+        abstention_count=0,
+        merkle_root=root,
+        calibration_version="cal-102be0bdb9d1",
         model_ids={"assessor": "m-a", "verifier": "m-v"},
         guard_config={"gap_guard": "verifier"},
-        started_at="2026-12-21T10:00:00Z", completed_at="2026-12-21T10:30:00Z",
+        started_at="2026-12-21T10:00:00Z",
+        completed_at="2026-12-21T10:30:00Z",
         status="complete",
     )
 
 
 def full(exp, comp, **kw):
-    return reconcile(exp, comp,
-                     verdict_text_hashes=kw.get("hashes", TEXT_HASHES),
-                     recomputed_merkle_root=kw.get("root", comp.merkle_root),
-                     trusted_key_ids=kw.get("trusted"))
+    return reconcile(
+        exp,
+        comp,
+        verdict_text_hashes=kw.get("hashes", TEXT_HASHES),
+        recomputed_merkle_root=kw.get("root", comp.merkle_root),
+        trusted_key_ids=kw.get("trusted"),
+    )
 
 
 def failed_names(report) -> set[str]:
@@ -95,9 +106,15 @@ def test_clean_run_reconciles(kp):
     # another run.
     assert len(rep.checks) == 9
     assert [c.name for c in rep.checks] == [
-        "signatures_and_trust", "manifest_binding", "cardinality",
-        "no_omissions", "no_surplus", "no_duplicates",
-        "identifier_integrity", "ordering", "set_integrity",
+        "signatures_and_trust",
+        "manifest_binding",
+        "cardinality",
+        "no_omissions",
+        "no_surplus",
+        "no_duplicates",
+        "identifier_integrity",
+        "ordering",
+        "set_integrity",
     ]
 
 
@@ -125,8 +142,7 @@ def test_omission_is_caught_and_named(kp):
 
 def test_surplus_verdict_is_caught(kp):
     exp = sign_manifest(make_expected(), kp)
-    comp = sign_manifest(
-        make_completion(exp, ids=[i for i, _ in ITEMS] + ["R99"]), kp)
+    comp = sign_manifest(make_completion(exp, ids=[i for i, _ in ITEMS] + ["R99"]), kp)
     rep = full(exp, comp)
     assert "no_surplus" in failed_names(rep)
     assert next(c for c in rep.checks if c.name == "no_surplus").ids == ["R99"]
@@ -181,8 +197,7 @@ def test_unchecked_inputs_fail_closed(kp):
     rep = reconcile(exp, comp)
     names = failed_names(rep)
     assert "identifier_integrity" in names and "set_integrity" in names
-    assert "not checked" in next(
-        c for c in rep.checks if c.name == "set_integrity").detail
+    assert "not checked" in next(c for c in rep.checks if c.name == "set_integrity").detail
 
 
 # --------------------------------------------------------------------------
@@ -242,7 +257,7 @@ def test_signature_from_another_key_is_caught(kp):
     exp = sign_manifest(make_expected(), kp)
     other = generate_keypair()
     exp.public_key = other.public_key_hex  # claim a different signer
-    ok, issues = verify_manifest(exp)
+    ok, _issues = verify_manifest(exp)
     assert not ok
 
 
@@ -262,9 +277,14 @@ def test_untrusted_signer_fails_trust_but_not_integrity(kp):
 def test_duplicate_expected_ids_are_refused_at_construction():
     with pytest.raises(ValueError, match="duplicates"):
         build_expected(
-            run_id="r", org_id_sha256="o", source_document_sha256="d",
-            extractor_version="1", extractor_config_sha256="c",
-            spec_id="s", spec_version="v", spec_release="rel",
+            run_id="r",
+            org_id_sha256="o",
+            source_document_sha256="d",
+            extractor_version="1",
+            extractor_config_sha256="c",
+            spec_id="s",
+            spec_version="v",
+            spec_release="rel",
             items=[("R01", "h1"), ("R01", "h2")],
         )
 

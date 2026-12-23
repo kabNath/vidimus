@@ -5,16 +5,24 @@ mechanism for both either disowns correct historical records or rewrites the
 window silently.
 """
 
+import dataclasses
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from vidimus.audit.trust import (TimeProof, TimestampVerifier, TrustedKey,
-                                TrustedKeysError, VerifiedTimeProof, key_id_of,
-                                key_status_at, load_trusted_keys, parse_time,
-                                verify_signed_object)
+from vidimus.audit.trust import (
+    TimeProof,
+    TimestampVerifier,
+    TrustedKeysError,
+    VerifiedTimeProof,
+    key_id_of,
+    key_status_at,
+    load_trusted_keys,
+    parse_time,
+    verify_signed_object,
+)
 
-H = "ab" * 32          # a stand-in content hash
+H = "ab" * 32  # a stand-in content hash
 OTHER_H = "cd" * 32
 
 
@@ -29,12 +37,12 @@ class _Verifier(TimestampVerifier):
 
 
 def _proof(at, *, covers=H, source="rfc3161"):
-    return TimeProof(source=source, proven_at=at, covers_hash=covers,
-                     reference="tok")
+    return TimeProof(source=source, proven_at=at, covers_hash=covers, reference="tok")
 
 
 def _verified(at, *, covers=H, source="rfc3161"):
     return _Verifier().verify(_proof(at, covers=covers, source=source), covers)
+
 
 T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -71,9 +79,15 @@ def test_two_current_keys_are_refused():
 
 def test_a_backwards_window_is_refused():
     with pytest.raises(TrustedKeysError, match="valid_until is before"):
-        load_trusted_keys([{"key_id": "a" * 8,
-                            "valid_from": _iso(T0),
-                            "valid_until": _iso(T0 - timedelta(days=1))}])
+        load_trusted_keys(
+            [
+                {
+                    "key_id": "a" * 8,
+                    "valid_from": _iso(T0),
+                    "valid_until": _iso(T0 - timedelta(days=1)),
+                }
+            ]
+        )
 
 
 def test_revocation_without_a_reason_is_refused():
@@ -85,10 +99,16 @@ def test_revocation_without_a_reason_is_refused():
 
 def test_compromise_after_revocation_is_refused():
     with pytest.raises(TrustedKeysError, match="compromise began after"):
-        load_trusted_keys([{"key_id": "a" * 8,
-                            "revoked_at": _iso(T0),
-                            "compromised_from": _iso(T0 + timedelta(days=1)),
-                            "revocation_reason": "test"}])
+        load_trusted_keys(
+            [
+                {
+                    "key_id": "a" * 8,
+                    "revoked_at": _iso(T0),
+                    "compromised_from": _iso(T0 + timedelta(days=1)),
+                    "revocation_reason": "test",
+                }
+            ]
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -100,8 +120,9 @@ def test_a_declared_pre_expiry_date_is_not_enough_either():
     protected than a live one -- retired from an HSM, archived, dropped from
     rotation -- so whoever obtains it afterwards signs today and declares a
     date inside the old window."""
-    k = load_trusted_keys([{"key_id": "a" * 8, "valid_from": _iso(T0),
-                            "valid_until": _iso(T0 + timedelta(days=30))}])[0]
+    k = load_trusted_keys(
+        [{"key_id": "a" * 8, "valid_from": _iso(T0), "valid_until": _iso(T0 + timedelta(days=30))}]
+    )[0]
     s = key_status_at(k, T0 + timedelta(days=10), content_hash=H)
     assert s.state == "expired"
     assert s.signature_acceptable is False
@@ -109,16 +130,15 @@ def test_a_declared_pre_expiry_date_is_not_enough_either():
 
 
 def test_a_verified_proof_restores_a_pre_expiry_signature():
-    k = load_trusted_keys([{"key_id": "a" * 8,
-                            "valid_until": _iso(T0 + timedelta(days=30))}])[0]
-    s = key_status_at(k, T0 + timedelta(days=10), content_hash=H,
-                      time_proof=_verified(T0 + timedelta(days=10)))
+    k = load_trusted_keys([{"key_id": "a" * 8, "valid_until": _iso(T0 + timedelta(days=30))}])[0]
+    s = key_status_at(
+        k, T0 + timedelta(days=10), content_hash=H, time_proof=_verified(T0 + timedelta(days=10))
+    )
     assert s.signature_acceptable is True
 
 
 def test_a_signature_made_after_expiry_is_not_accepted():
-    k = load_trusted_keys([{"key_id": "a" * 8,
-                            "valid_until": _iso(T0 + timedelta(days=30))}])[0]
+    k = load_trusted_keys([{"key_id": "a" * 8, "valid_until": _iso(T0 + timedelta(days=30))}])[0]
     s = key_status_at(k, T0 + timedelta(days=31), content_hash=H)
     assert s.state == "expired" and s.signature_acceptable is False
 
@@ -128,9 +148,15 @@ def test_a_declared_date_alone_does_not_beat_a_revocation():
     payload the signer signed, so a holder of the stolen key sets it to any
     value. Accepting a declared pre-revocation date would let anyone with the
     key backdate their way past the revocation."""
-    k = load_trusted_keys([{"key_id": "a" * 8,
-                            "revoked_at": _iso(T0 + timedelta(days=10)),
-                            "revocation_reason": "laptop stolen"}])[0]
+    k = load_trusted_keys(
+        [
+            {
+                "key_id": "a" * 8,
+                "revoked_at": _iso(T0 + timedelta(days=10)),
+                "revocation_reason": "laptop stolen",
+            }
+        ]
+    )[0]
     before = key_status_at(k, T0 + timedelta(days=5), content_hash=H)
     assert before.signature_acceptable is False
     assert before.time_basis == "declared"
@@ -142,11 +168,18 @@ def test_a_declared_date_alone_does_not_beat_a_revocation():
 
 
 def test_a_verified_time_proof_restores_the_pre_revocation_signature():
-    k = load_trusted_keys([{"key_id": "a" * 8,
-                            "revoked_at": _iso(T0 + timedelta(days=10)),
-                            "revocation_reason": "laptop stolen"}])[0]
-    s = key_status_at(k, T0 + timedelta(days=5), content_hash=H,
-                      time_proof=_verified(T0 + timedelta(days=5)))
+    k = load_trusted_keys(
+        [
+            {
+                "key_id": "a" * 8,
+                "revoked_at": _iso(T0 + timedelta(days=10)),
+                "revocation_reason": "laptop stolen",
+            }
+        ]
+    )[0]
+    s = key_status_at(
+        k, T0 + timedelta(days=5), content_hash=H, time_proof=_verified(T0 + timedelta(days=5))
+    )
     assert s.signature_acceptable is True
     assert s.time_basis == "rfc3161:verified"
     assert "bound to this content" in s.detail
@@ -154,11 +187,18 @@ def test_a_verified_time_proof_restores_the_pre_revocation_signature():
 
 def test_an_unverified_proof_is_not_a_proof():
     """A proof that is merely present is not a proof this verifier checked."""
-    k = load_trusted_keys([{"key_id": "a" * 8,
-                            "revoked_at": _iso(T0 + timedelta(days=10)),
-                            "revocation_reason": "stolen"}])[0]
-    s = key_status_at(k, T0 + timedelta(days=5), content_hash=H,
-                      time_proof=_proof(T0 + timedelta(days=5)))
+    k = load_trusted_keys(
+        [
+            {
+                "key_id": "a" * 8,
+                "revoked_at": _iso(T0 + timedelta(days=10)),
+                "revocation_reason": "stolen",
+            }
+        ]
+    )[0]
+    s = key_status_at(
+        k, T0 + timedelta(days=5), content_hash=H, time_proof=_proof(T0 + timedelta(days=5))
+    )
     assert s.signature_acceptable is False
     assert "was not verified by this verifier" in s.detail
 
@@ -166,12 +206,21 @@ def test_an_unverified_proof_is_not_a_proof():
 def test_a_proof_that_places_the_document_after_the_cutoff_is_refused():
     """The proof is evidence, not an exemption: it can also contradict the
     declared date."""
-    k = load_trusted_keys([{"key_id": "a" * 8,
-                            "revoked_at": _iso(T0 + timedelta(days=10)),
-                            "revocation_reason": "stolen"}])[0]
-    s = key_status_at(k, T0 + timedelta(days=5), content_hash=H,
-                      time_proof=_verified(T0 + timedelta(days=20),
-                                           source="transparency"))
+    k = load_trusted_keys(
+        [
+            {
+                "key_id": "a" * 8,
+                "revoked_at": _iso(T0 + timedelta(days=10)),
+                "revocation_reason": "stolen",
+            }
+        ]
+    )[0]
+    s = key_status_at(
+        k,
+        T0 + timedelta(days=5),
+        content_hash=H,
+        time_proof=_verified(T0 + timedelta(days=20), source="transparency"),
+    )
     assert s.signature_acceptable is False
     assert "at or after the revoked cutoff" in s.detail
 
@@ -179,20 +228,24 @@ def test_a_proof_that_places_the_document_after_the_cutoff_is_refused():
 def test_no_timestamp_verifier_ships_and_the_stub_refuses_loudly():
     """A stub returning True would make a verifier believe it had checked."""
     from vidimus.audit.trust import TimestampVerifier
+
     with pytest.raises(NotImplementedError, match="believe it had checked"):
         TimestampVerifier().verify(_proof(T0), H)
-
-
-
 
 
 def test_a_compromise_believed_to_predate_discovery_moves_the_cutoff_back():
     """Taking the later date would accept signatures made with a key already in
     someone else's hands."""
-    k = load_trusted_keys([{"key_id": "a" * 8,
-                            "revoked_at": _iso(T0 + timedelta(days=20)),
-                            "compromised_from": _iso(T0 + timedelta(days=5)),
-                            "revocation_reason": "credential found in a log"}])[0]
+    k = load_trusted_keys(
+        [
+            {
+                "key_id": "a" * 8,
+                "revoked_at": _iso(T0 + timedelta(days=20)),
+                "compromised_from": _iso(T0 + timedelta(days=5)),
+                "revocation_reason": "credential found in a log",
+            }
+        ]
+    )[0]
 
     # Day 4 is before the earlier cutoff, so it CAN stand -- but only with a
     # verified proof. A declared date alone is refused, like any other
@@ -201,23 +254,28 @@ def test_a_compromise_believed_to_predate_discovery_moves_the_cutoff_back():
     assert declared.signature_acceptable is False
     assert "no time proof" in declared.detail
 
-    proven = key_status_at(k, T0 + timedelta(days=4), content_hash=H,
-                           time_proof=_verified(T0 + timedelta(days=4),
-                                                source="anchor"))
+    proven = key_status_at(
+        k,
+        T0 + timedelta(days=4),
+        content_hash=H,
+        time_proof=_verified(T0 + timedelta(days=4), source="anchor"),
+    )
     assert proven.signature_acceptable is True
 
     # Day 10 is after compromised_from, so even a verified proof refuses it:
     # the cutoff is the EARLIER of the two dates.
-    mid = key_status_at(k, T0 + timedelta(days=10), content_hash=H,
-                        time_proof=_verified(T0 + timedelta(days=10),
-                                             source="anchor"))
+    mid = key_status_at(
+        k,
+        T0 + timedelta(days=10),
+        content_hash=H,
+        time_proof=_verified(T0 + timedelta(days=10), source="anchor"),
+    )
     assert mid.signature_acceptable is False
     assert "compromised_from" in mid.detail
 
 
 def test_a_key_not_yet_valid_is_rejected():
-    k = load_trusted_keys([{"key_id": "a" * 8,
-                            "valid_from": _iso(T0 + timedelta(days=5))}])[0]
+    k = load_trusted_keys([{"key_id": "a" * 8, "valid_from": _iso(T0 + timedelta(days=5))}])[0]
     s = key_status_at(k, T0, content_hash=H)
     assert s.state == "not_yet_valid" and s.signature_acceptable is False
 
@@ -231,17 +289,22 @@ def test_a_current_key_is_current():
 # verify_signed_object keeps the four claims apart
 # ---------------------------------------------------------------------------
 def _signed(payload, **over):
+    import hashlib
+
     from vidimus.audit.canonical import canonicalize
     from vidimus.audit.keys import generate_keypair
     from vidimus.audit.signing import sign_hex
-    import hashlib
+
     kp = generate_keypair()
     pub = kp.public_key_hex
     digest = hashlib.sha256(canonicalize(payload)).hexdigest()
-    obj = {"public_key": pub, "key_id": key_id_of(pub),
-           "content_hash": digest,
-           "signature": sign_hex(kp.private_key, digest.encode()),
-           "issued_at": _iso(T0)}
+    obj = {
+        "public_key": pub,
+        "key_id": key_id_of(pub),
+        "content_hash": digest,
+        "signature": sign_hex(kp.private_key, digest.encode()),
+        "issued_at": _iso(T0),
+    }
     obj.update(over)
     return obj, pub
 
@@ -308,12 +371,45 @@ def test_a_caller_cannot_construct_a_verified_proof():
         VerifiedTimeProof(source="rfc3161", proven_at=T0, covers_hash=H)
 
 
-def test_a_claim_is_never_verified_whatever_a_caller_does():
+def test_an_unverified_claim_cannot_be_flipped_by_ordinary_assignment():
+    """What frozenness actually buys, stated without overclaiming.
+
+    This test replaces one asserting that a claim is "never verified whatever
+    a caller does". That was not true, and the test passed for the wrong
+    reason: `object.__setattr__` bypasses a frozen dataclass and DID set the
+    flag, after which the assertion inside the `with` block raised
+    AssertionError -- which `pytest.raises(Exception)` duly caught. The test
+    was green because its own assertion failed.
+
+    The real boundary is below, in three parts: the flag is False at birth,
+    ordinary assignment raises, and `VerifiedTimeProof` cannot be built
+    without the verifier's token. The bypass is asserted too, so that nobody
+    reads frozenness as a guarantee it does not give.
+    """
     p = _proof(T0)
     assert p.verified is False
-    with pytest.raises(Exception):
-        object.__setattr__(p, "verified", True)  # frozen dataclass
-        assert p.verified is False
+
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        p.verified = True  # the ordinary way to try
+    assert p.verified is False
+
+
+def test_frozenness_does_not_stop_object_setattr():
+    """A KNOWN LIMIT, asserted so it cannot be mistaken for a guarantee.
+
+    No Python-level attribute protection survives `object.__setattr__`; it
+    exists precisely to bypass `__setattr__`. So the design does not rest on
+    frozenness: it rests on `VerifiedTimeProof` being constructible only
+    through `_accept`, which an implementation has to call in its own code
+    after checking the proof. Code running in this process can still forge the
+    flag, and this project claims nothing stronger.
+    """
+    p = _proof(T0)
+    object.__setattr__(p, "verified", True)
+    assert p.verified is True, (
+        "if this ever fails the bypass has been closed and the comment above, "
+        "plus the trust story in docs, should be updated"
+    )
 
 
 def test_a_proof_must_name_the_content_it_covers():
@@ -323,23 +419,33 @@ def test_a_proof_must_name_the_content_it_covers():
 
 
 def test_a_proof_for_another_document_is_refused():
-    k = load_trusted_keys([{"key_id": "a" * 8,
-                            "revoked_at": _iso(T0 + timedelta(days=10)),
-                            "revocation_reason": "stolen"}])[0]
+    k = load_trusted_keys(
+        [
+            {
+                "key_id": "a" * 8,
+                "revoked_at": _iso(T0 + timedelta(days=10)),
+                "revocation_reason": "stolen",
+            }
+        ]
+    )[0]
     borrowed = _verified(T0 + timedelta(days=5), covers=OTHER_H)
-    s = key_status_at(k, T0 + timedelta(days=5), content_hash=H,
-                      time_proof=borrowed)
+    s = key_status_at(k, T0 + timedelta(days=5), content_hash=H, time_proof=borrowed)
     assert s.signature_acceptable is False
     assert "DIFFERENT document" in s.detail
     assert s.time_basis.endswith(":unbound")
 
 
 def test_a_proof_without_a_content_hash_to_bind_to_is_refused():
-    k = load_trusted_keys([{"key_id": "a" * 8,
-                            "revoked_at": _iso(T0 + timedelta(days=10)),
-                            "revocation_reason": "stolen"}])[0]
-    s = key_status_at(k, T0 + timedelta(days=5),
-                      time_proof=_verified(T0 + timedelta(days=5)))
+    k = load_trusted_keys(
+        [
+            {
+                "key_id": "a" * 8,
+                "revoked_at": _iso(T0 + timedelta(days=10)),
+                "revocation_reason": "stolen",
+            }
+        ]
+    )[0]
+    s = key_status_at(k, T0 + timedelta(days=5), time_proof=_verified(T0 + timedelta(days=5)))
     assert s.signature_acceptable is False
     assert "without the content hash to bind it to" in s.detail
 

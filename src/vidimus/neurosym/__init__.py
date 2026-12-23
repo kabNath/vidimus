@@ -21,10 +21,32 @@ the implementation. Extraction from specification prose is lossy, and
 verdict did not cover.
 """
 
-from vidimus.neurosym.core import (Clause, Literal, Modality, NumericConstraint,
-                                   Reasoning, Rule, Spec, Verdict, brute_force,
-                                   evaluate, extract, solve)
+from vidimus.neurosym.core import (
+    Clause,
+    Literal,
+    Modality,
+    NumericConstraint,
+    Reasoning,
+    Rule,
+    Spec,
+    Verdict,
+    brute_force,
+    evaluate,
+    extract,
+    solve,
+)
 
-__all__ = ["Clause", "Literal", "Modality", "NumericConstraint", "Reasoning",
-           "Rule", "Spec", "Verdict", "brute_force", "evaluate", "extract",
-           "solve"]
+__all__ = [
+    "Clause",
+    "Literal",
+    "Modality",
+    "NumericConstraint",
+    "Reasoning",
+    "Rule",
+    "Spec",
+    "Verdict",
+    "brute_force",
+    "evaluate",
+    "extract",
+    "solve",
+]

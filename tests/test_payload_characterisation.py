@@ -27,12 +27,9 @@ you are in.
 from __future__ import annotations
 
 import hashlib
-import json
 
 from vidimus.audit.canonical import canonicalize
-from vidimus.audit.keys import public_key_from_hex
-from vidimus.audit.manifest import (ExpectedManifest, build_expected,
-                                    expected_digest, sha256_hex)
+from vidimus.audit.manifest import build_expected, expected_digest, sha256_hex
 from vidimus.audit.merkle import MerkleTree
 from vidimus.audit.signing import sign_hex, verify_hex
 
@@ -43,6 +40,7 @@ SEED = hashlib.sha256(b"vidimus-characterisation-v1").digest()
 
 def keypair():
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
     priv = Ed25519PrivateKey.from_private_bytes(SEED)
     return priv, priv.public_key()
 
@@ -86,13 +84,14 @@ def test_canonical_number_formatting_is_pinned():
 
 
 def test_canonical_unicode_is_pinned():
-    assert canonicalize({"k": "caf\u00e9"}) == '{"k":"café"}'.encode("utf-8")
+    assert canonicalize({"k": "caf\u00e9"}) == '{"k":"café"}'.encode()
     assert canonicalize({"k": "a\nb"}) == b'{"k":"a\\nb"}'
 
 
 def test_empty_object_hash_is_pinned():
     assert hashlib.sha256(canonicalize({})).hexdigest() == (
-        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a")
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -151,13 +150,13 @@ def test_single_leaf_root_is_the_leaf_hash_rule():
 # ---------------------------------------------------------------------------
 # Manifest payloads: pinned before A6 moves anything.
 # ---------------------------------------------------------------------------
-ITEMS = [("R01", sha256_hex("first requirement")),
-         ("R02", sha256_hex("second requirement"))]
+ITEMS = [("R01", sha256_hex("first requirement")), ("R02", sha256_hex("second requirement"))]
 
 
 def test_expected_digest_is_pinned():
     assert expected_digest(ITEMS) == (
-        hashlib.sha256(canonicalize([[i, h] for i, h in ITEMS])).hexdigest())
+        hashlib.sha256(canonicalize([[i, h] for i, h in ITEMS])).hexdigest()
+    )
     # the value itself, so a change to the pair encoding is caught
     assert expected_digest(ITEMS) == expected_digest(list(ITEMS))
     assert expected_digest(ITEMS) != expected_digest(list(reversed(ITEMS)))
@@ -168,23 +167,46 @@ def test_expected_manifest_signable_field_set_is_pinned():
     changes every content_hash; removing one silently narrows what is
     protected."""
     m = build_expected(
-        run_id="r", org_id_sha256="o", source_document_sha256="d",
-        extractor_version="1", extractor_config_sha256="c",
-        spec_id="s", spec_version="v", spec_release="rel", items=ITEMS,
+        run_id="r",
+        org_id_sha256="o",
+        source_document_sha256="d",
+        extractor_version="1",
+        extractor_config_sha256="c",
+        spec_id="s",
+        spec_version="v",
+        spec_release="rel",
+        items=ITEMS,
     )
     assert set(m.signable()) == {
-        "schema_version", "run_id", "org_id_sha256", "source_document_sha256",
-        "extractor_version", "extractor_config_sha256", "spec_id",
-        "spec_version", "spec_release", "expected_count", "expected_ids",
-        "expected_digest", "created_at", "key_id", "issued_at",
+        "schema_version",
+        "run_id",
+        "org_id_sha256",
+        "source_document_sha256",
+        "extractor_version",
+        "extractor_config_sha256",
+        "spec_id",
+        "spec_version",
+        "spec_release",
+        "expected_count",
+        "expected_ids",
+        "expected_digest",
+        "created_at",
+        "key_id",
+        "issued_at",
     }
 
 
 def test_signature_block_is_excluded_from_what_it_signs():
     m = build_expected(
-        run_id="r", org_id_sha256="o", source_document_sha256="d",
-        extractor_version="1", extractor_config_sha256="c",
-        spec_id="s", spec_version="v", spec_release="rel", items=ITEMS,
+        run_id="r",
+        org_id_sha256="o",
+        source_document_sha256="d",
+        extractor_version="1",
+        extractor_config_sha256="c",
+        spec_id="s",
+        spec_version="v",
+        spec_release="rel",
+        items=ITEMS,
     )
     s = m.signable()
     for f in ("content_hash", "signature", "public_key"):
@@ -196,15 +218,22 @@ def test_signature_block_is_excluded_from_what_it_signs():
 def test_schema_versions_are_pinned():
     """A consumer pins these strings; changing one is a breaking change."""
     from vidimus.audit.manifest import COMPLETION_SCHEMA, EXPECTED_SCHEMA
+
     assert EXPECTED_SCHEMA == "vidimus.run-manifest.expected.v1"
     assert COMPLETION_SCHEMA == "vidimus.run-manifest.completion.v1"
 
 
 def test_binding_field_set_is_pinned():
     from vidimus.audit.manifest import BINDING_FIELDS
+
     assert BINDING_FIELDS == (
-        "run_id", "org_id_sha256", "source_document_sha256",
-        "spec_id", "spec_version", "spec_release")
+        "run_id",
+        "org_id_sha256",
+        "source_document_sha256",
+        "spec_id",
+        "spec_version",
+        "spec_release",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -215,10 +244,16 @@ def test_conformance_verdict_payload_shape_is_pinned():
     function into this library, this vector must still hold -- otherwise
     every verdict attestation issued before the move stops verifying."""
     calibration = {
-        "calibrated": True, "calibrated_confidence": 0.942,
-        "ci_low": 0.784, "ci_high": 0.987, "raw_confidence": 0.95,
-        "calibration_version": "cal-102be0bdb9d1", "n_reference": 40,
-        "tranche_n": 26, "key_id": "k" * 64, "issued_at": "2026-12-21T10:00:00Z",
+        "calibrated": True,
+        "calibrated_confidence": 0.942,
+        "ci_low": 0.784,
+        "ci_high": 0.987,
+        "raw_confidence": 0.95,
+        "calibration_version": "cal-102be0bdb9d1",
+        "n_reference": 40,
+        "tranche_n": 26,
+        "key_id": "k" * 64,
+        "issued_at": "2026-12-21T10:00:00Z",
     }
     payload = {
         "type": "conformance-verdict",
@@ -241,4 +276,5 @@ def test_citations_sign_display_only():
     b = canonicalize({"citations": [{"display": "5.3.3.2", "text": "..."}]})
     assert a != b, (
         "this vector documents that adding a field to a citation changes the "
-        "canonical bytes -- the sidecar must keep projecting to display only")
+        "canonical bytes -- the sidecar must keep projecting to display only"
+    )

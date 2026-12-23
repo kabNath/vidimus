@@ -10,10 +10,15 @@ import json
 import pytest
 
 from vidimus.audit.schemas import Trace
-from vidimus.observability import (PROVENANCE_KEY, IngestionPolicy,
-                                   ObservabilitySnapshot, assert_attestable,
-                                   mark_provenance, provenance_of,
-                                   provenance_summary)
+from vidimus.observability import (
+    PROVENANCE_KEY,
+    IngestionPolicy,
+    ObservabilitySnapshot,
+    assert_attestable,
+    mark_provenance,
+    provenance_of,
+    provenance_summary,
+)
 
 
 def _t(ws="w"):
@@ -39,6 +44,7 @@ def test_provenance_lives_in_metadata_not_in_the_schema():
 
 def test_marking_does_not_break_the_canonical_form():
     from vidimus.audit.canonical import canonicalize
+
     t = mark_provenance(_t(), "local")
     blob = canonicalize(json.loads(t.model_dump_json()))
     assert isinstance(blob, bytes) and b"vidimus.provenance" in blob
@@ -85,8 +91,7 @@ def test_summary_of_nothing_says_so():
 def test_attesting_network_traces_is_refused_by_default():
     """A signature over ingested leaves is valid and says nothing about where
     they came from; admitting them must be deliberate."""
-    traces = [mark_provenance(_t(), "local"),
-              mark_provenance(_t(), "ingested_otlp")]
+    traces = [mark_provenance(_t(), "local"), mark_provenance(_t(), "ingested_otlp")]
     with pytest.raises(ValueError, match="below the 'local' provenance floor"):
         assert_attestable(traces)
 
@@ -127,7 +132,7 @@ def test_ingestion_requires_a_token_by_default():
 
 
 def test_open_ingestion_may_not_bind_every_interface():
-    with pytest.raises(RuntimeError, match="refusing to bind 0.0.0.0"):
+    with pytest.raises(RuntimeError, match=r"refusing to bind 0\.0\.0\.0"):
         IngestionPolicy(allow_unauthenticated=True, bind_host="0.0.0.0").validate()
     IngestionPolicy(allow_unauthenticated=True).validate()  # 127.0.0.1 default
 
@@ -177,20 +182,36 @@ fastapi = pytest.importorskip("fastapi")
 def secured():
     from vidimus.observability import secure_otlp_receiver
     from vidimus.storage.memory import InMemoryStore
+
     store = InMemoryStore()
-    recv = secure_otlp_receiver("ws", policy=IngestionPolicy(token="k" * 20),
-                                store=store)
+    recv = secure_otlp_receiver("ws", policy=IngestionPolicy(token="k" * 20), store=store)
     from fastapi.testclient import TestClient
+
     return TestClient(recv.app), store, recv
 
 
 AUTH = {"Authorization": "Bearer " + "k" * 20}
-SPAN_PAYLOAD = {"resourceSpans": [{"resource": {"attributes": []},
-                "scopeSpans": [{"spans": [{"traceId": "a" * 32,
-                                           "spanId": "b" * 16, "name": "op",
-                                           "startTimeUnixNano": "1",
-                                           "endTimeUnixNano": "2",
-                                           "attributes": []}]}]}]}
+SPAN_PAYLOAD = {
+    "resourceSpans": [
+        {
+            "resource": {"attributes": []},
+            "scopeSpans": [
+                {
+                    "spans": [
+                        {
+                            "traceId": "a" * 32,
+                            "spanId": "b" * 16,
+                            "name": "op",
+                            "startTimeUnixNano": "1",
+                            "endTimeUnixNano": "2",
+                            "attributes": [],
+                        }
+                    ]
+                }
+            ],
+        }
+    ]
+}
 
 
 def test_the_endpoint_actually_enforces_auth(secured):
@@ -200,9 +221,12 @@ def test_the_endpoint_actually_enforces_auth(secured):
     A unit test of the policy object would not have caught it."""
     client, _, _ = secured
     assert client.post("/v1/traces", json={}).status_code == 401
-    assert client.post("/v1/traces", json={},
-                       headers={"Authorization": "Bearer " + "w" * 20}
-                       ).status_code == 401
+    assert (
+        client.post(
+            "/v1/traces", json={}, headers={"Authorization": "Bearer " + "w" * 20}
+        ).status_code
+        == 401
+    )
 
 
 def test_an_authenticated_call_is_stored_and_stamped(secured):
@@ -214,35 +238,56 @@ def test_an_authenticated_call_is_stored_and_stamped(secured):
 
 
 def test_an_oversized_payload_is_rejected_with_413():
+    from fastapi.testclient import TestClient
+
     from vidimus.observability import secure_otlp_receiver
     from vidimus.storage.memory import InMemoryStore
-    from fastapi.testclient import TestClient
+
     recv = secure_otlp_receiver(
-        "ws", policy=IngestionPolicy(token="k" * 20, max_payload_bytes=50),
-        store=InMemoryStore())
+        "ws", policy=IngestionPolicy(token="k" * 20, max_payload_bytes=50), store=InMemoryStore()
+    )
     r = TestClient(recv.app).post("/v1/traces", json=SPAN_PAYLOAD, headers=AUTH)
     assert r.status_code == 413
 
 
 def test_too_many_spans_is_rejected():
+    from fastapi.testclient import TestClient
+
     from vidimus.observability import secure_otlp_receiver
     from vidimus.storage.memory import InMemoryStore
-    from fastapi.testclient import TestClient
-    many = {"resourceSpans": [{"resource": {"attributes": []}, "scopeSpans": [
-        {"spans": [{"traceId": "a" * 32, "spanId": "b" * 16, "name": "op",
-                    "startTimeUnixNano": "1", "endTimeUnixNano": "2",
-                    "attributes": []}] * 40}]}]}
+
+    many = {
+        "resourceSpans": [
+            {
+                "resource": {"attributes": []},
+                "scopeSpans": [
+                    {
+                        "spans": [
+                            {
+                                "traceId": "a" * 32,
+                                "spanId": "b" * 16,
+                                "name": "op",
+                                "startTimeUnixNano": "1",
+                                "endTimeUnixNano": "2",
+                                "attributes": [],
+                            }
+                        ]
+                        * 40
+                    }
+                ],
+            }
+        ]
+    }
     recv = secure_otlp_receiver(
-        "ws", policy=IngestionPolicy(token="k" * 20, max_spans_per_request=5),
-        store=InMemoryStore())
+        "ws", policy=IngestionPolicy(token="k" * 20, max_spans_per_request=5), store=InMemoryStore()
+    )
     r = TestClient(recv.app).post("/v1/traces", json=many, headers=AUTH)
     assert r.status_code == 413
 
 
 def test_rejections_are_counted_by_reason(secured):
-    client, _, recv = secured
+    client, _, _recv = secured
     client.post("/v1/traces", json={})
-    client.post("/v1/traces", json={},
-                headers={"Authorization": "Bearer " + "w" * 20})
+    client.post("/v1/traces", json={}, headers={"Authorization": "Bearer " + "w" * 20})
     counts = client.get("/observability").json()["service"]["rejected"]
     assert counts == {"missing_token": 1, "bad_token": 1}

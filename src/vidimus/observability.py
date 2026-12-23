@@ -69,15 +69,14 @@ PROVENANCE_KEY = "vidimus.provenance"
 Provenance = Literal["local", "ingested_otlp", "imported", "unattested"]
 
 _TRUST_ORDER: dict[str, int] = {
-    "local": 3,        # produced by this process, under this library's control
-    "imported": 2,     # loaded from a file this operator chose
-    "ingested_otlp": 1, # arrived over the network from software we did not run
-    "unattested": 0,   # provenance unknown
+    "local": 3,  # produced by this process, under this library's control
+    "imported": 2,  # loaded from a file this operator chose
+    "ingested_otlp": 1,  # arrived over the network from software we did not run
+    "unattested": 0,  # provenance unknown
 }
 
 
-def mark_provenance(trace: Any, source: Provenance, *,
-                    detail: dict[str, Any] | None = None) -> Any:
+def mark_provenance(trace: Any, source: Provenance, *, detail: dict[str, Any] | None = None) -> Any:
     """Record how a trace entered the system, in metadata.
 
     Returns the trace for chaining. Overwriting an existing provenance is
@@ -85,15 +84,15 @@ def mark_provenance(trace: Any, source: Provenance, *,
     by a later call, and allowing it would make the field decorative.
     """
     if source not in _TRUST_ORDER:
-        raise ValueError(f"unknown provenance {source!r}; "
-                         f"expected one of {sorted(_TRUST_ORDER)}")
+        raise ValueError(f"unknown provenance {source!r}; expected one of {sorted(_TRUST_ORDER)}")
     existing = trace.metadata.get(PROVENANCE_KEY)
     if existing is not None and existing.get("source") != source:
         raise ValueError(
             f"trace {getattr(trace, 'trace_id', '?')} already has provenance "
             f"{existing.get('source')!r}; refusing to relabel it {source!r}. "
             f"Provenance records how a trace entered the system, which does "
-            f"not change afterwards.")
+            f"not change afterwards."
+        )
     trace.metadata[PROVENANCE_KEY] = {
         "source": source,
         "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -116,7 +115,7 @@ def provenance_of(trace: Any) -> Provenance:
     return source if source in _TRUST_ORDER else "unattested"
 
 
-def provenance_summary(traces: Iterable[Any]) -> dict:
+def provenance_summary(traces: Iterable[Any]) -> dict[str, Any]:
     """Counts by provenance, with the weakest link named.
 
     An attestation over a mixed set is only as strong as its weakest leaf, so
@@ -127,8 +126,7 @@ def provenance_summary(traces: Iterable[Any]) -> dict:
         p = provenance_of(t)
         counts[p] = counts.get(p, 0) + 1
     if not counts:
-        return {"counts": {}, "weakest": None, "n": 0,
-                "summary": "no traces"}
+        return {"counts": {}, "weakest": None, "n": 0, "summary": "no traces"}
     weakest = min(counts, key=lambda p: _TRUST_ORDER[p])
     n = sum(counts.values())
     return {
@@ -139,14 +137,17 @@ def provenance_summary(traces: Iterable[Any]) -> dict:
             f"{n} traces; weakest provenance is {weakest} "
             f"({counts[weakest]} of them). An attestation over this set is as "
             f"strong as that link, whatever the majority is."
-            + ("" if weakest == "local" else
-               " A signature over these leaves proves they are unmodified, "
-               "not that they record what the agent actually did.")),
+            + (
+                ""
+                if weakest == "local"
+                else " A signature over these leaves proves they are unmodified, "
+                "not that they record what the agent actually did."
+            )
+        ),
     }
 
 
-def assert_attestable(traces: Sequence[Any], *,
-                      minimum: Provenance = "local") -> None:
+def assert_attestable(traces: Sequence[Any], *, minimum: Provenance = "local") -> None:
     """Refuse to attest a set whose provenance is below `minimum`.
 
     Called before building an attestation that claims a provenance level. The
@@ -157,8 +158,11 @@ def assert_attestable(traces: Sequence[Any], *,
     if minimum not in _TRUST_ORDER:
         raise ValueError(f"unknown minimum {minimum!r}")
     floor = _TRUST_ORDER[minimum]
-    offenders = [(getattr(t, "trace_id", "?"), provenance_of(t))
-                 for t in traces if _TRUST_ORDER[provenance_of(t)] < floor]
+    offenders = [
+        (getattr(t, "trace_id", "?"), provenance_of(t))
+        for t in traces
+        if _TRUST_ORDER[provenance_of(t)] < floor
+    ]
     if offenders:
         shown = ", ".join(f"{tid}:{p}" for tid, p in offenders[:5])
         raise ValueError(
@@ -167,7 +171,8 @@ def assert_attestable(traces: Sequence[Any], *,
             f"{', ...' if len(offenders) > 5 else ''}). Signing them would "
             f"produce a valid signature over leaves whose origin is weaker "
             f"than the attestation claims. Pass minimum= to admit them "
-            f"deliberately and state it in the attestation's scope.")
+            f"deliberately and state it in the attestation's scope."
+        )
 
 
 @dataclass(frozen=True)
@@ -178,6 +183,7 @@ class IngestionPolicy:
     a memory-exhaustion vector, and a service whose purpose is to be relied on
     is a poor place to leave one open.
     """
+
     max_payload_bytes: int = 8 * 1024 * 1024
     max_spans_per_request: int = 10_000
     max_attribute_bytes: int = 64 * 1024
@@ -191,18 +197,19 @@ class IngestionPolicy:
                 "OTLP ingestion writes into the audit store, so it requires a "
                 "token. Pass token=, or allow_unauthenticated=True to accept "
                 "that anyone who can reach the port can write traces that will "
-                "appear in a signed attestation.")
+                "appear in a signed attestation."
+            )
         if self.allow_unauthenticated and self.bind_host == "0.0.0.0":
             raise RuntimeError(
                 "refusing to bind 0.0.0.0 with authentication waived: that "
                 "accepts audit-store writes from anywhere on the network. "
-                "Bind 127.0.0.1, or supply a token.")
-        for name in ("max_payload_bytes", "max_spans_per_request",
-                     "max_attribute_bytes"):
+                "Bind 127.0.0.1, or supply a token."
+            )
+        for name in ("max_payload_bytes", "max_spans_per_request", "max_attribute_bytes"):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be positive")
 
-    def describe(self) -> dict:
+    def describe(self) -> dict[str, Any]:
         return {
             "max_payload_bytes": self.max_payload_bytes,
             "max_spans_per_request": self.max_spans_per_request,
@@ -210,8 +217,10 @@ class IngestionPolicy:
             "authenticated": self.token is not None,
             "bind_host": self.bind_host,
             "ingested_provenance": "ingested_otlp",
-            "note": ("traces accepted here are marked ingested_otlp and are "
-                     "below the default attestation floor"),
+            "note": (
+                "traces accepted here are marked ingested_otlp and are "
+                "below the default attestation floor"
+            ),
         }
 
 
@@ -223,6 +232,7 @@ class ObservabilitySnapshot:
     the two lets a service's own health be read as a finding about the agent
     it watches.
     """
+
     started_at: float = field(default_factory=time.time)
     requests: int = 0
     rejected: dict[str, int] = field(default_factory=dict)
@@ -232,7 +242,7 @@ class ObservabilitySnapshot:
     def reject(self, reason: str) -> None:
         self.rejected[reason] = self.rejected.get(reason, 0) + 1
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         up = time.time() - self.started_at
         total_rejected = sum(self.rejected.values())
         return {
@@ -240,17 +250,14 @@ class ObservabilitySnapshot:
             "requests": self.requests,
             "accepted": self.requests - total_rejected,
             "rejected": dict(self.rejected),
-            "rejection_rate": (round(total_rejected / self.requests, 4)
-                               if self.requests else None),
+            "rejection_rate": (round(total_rejected / self.requests, 4) if self.requests else None),
             "traces_ingested": self.traces_ingested,
             "spans_ingested": self.spans_ingested,
-            "scope": ("these are the SERVICE's own counters, not metrics about "
-                      "any audited system"),
+            "scope": ("these are the SERVICE's own counters, not metrics about any audited system"),
         }
 
 
-def secure_otlp_receiver(workspace: str, *, policy: IngestionPolicy,
-                         store: Any = None):
+def secure_otlp_receiver(workspace: str, *, policy: IngestionPolicy, store: Any = None) -> Any:
     """An OTLPHttpReceiver with the policy enforced and provenance stamped.
 
     Wraps the existing receiver rather than replacing it: the OTLP parsing is
@@ -263,8 +270,7 @@ def secure_otlp_receiver(workspace: str, *, policy: IngestionPolicy,
     policy.validate()
     from vidimus.receivers.otlp import OTLPHttpReceiver
 
-    receiver = OTLPHttpReceiver(workspace=workspace,
-                                host=policy.bind_host, store=store)
+    receiver = OTLPHttpReceiver(workspace=workspace, host=policy.bind_host, store=store)
     snapshot = ObservabilitySnapshot()
 
     try:
@@ -275,21 +281,20 @@ def secure_otlp_receiver(workspace: str, *, policy: IngestionPolicy,
     app = receiver.app
     # Drop the permissive route and re-register a bounded one. The parsing
     # function is reused unchanged.
-    app.router.routes = [r for r in app.router.routes
-                         if getattr(r, "path", None) != "/v1/traces"]
+    app.router.routes = [r for r in app.router.routes if getattr(r, "path", None) != "/v1/traces"]
 
     import hmac as _hmac
 
     @app.post("/v1/traces")
-    async def receive(request: Request,
-                      authorization: str | None = Header(default=None)) -> dict:
+    async def receive(
+        request: Request, authorization: str | None = Header(default=None)
+    ) -> dict[str, Any]:
         snapshot.requests += 1
         if policy.token is not None:
             if not authorization or not authorization.lower().startswith("bearer "):
                 snapshot.reject("missing_token")
                 raise HTTPException(status_code=401, detail="missing bearer token")
-            if not _hmac.compare_digest(authorization.split(" ", 1)[1].strip(),
-                                        policy.token):
+            if not _hmac.compare_digest(authorization.split(" ", 1)[1].strip(), policy.token):
                 snapshot.reject("bad_token")
                 raise HTTPException(status_code=401, detail="invalid token")
 
@@ -298,40 +303,40 @@ def secure_otlp_receiver(workspace: str, *, policy: IngestionPolicy,
             snapshot.reject("payload_too_large")
             raise HTTPException(
                 status_code=413,
-                detail=f"payload {len(raw)} bytes exceeds "
-                       f"{policy.max_payload_bytes}")
+                detail=f"payload {len(raw)} bytes exceeds {policy.max_payload_bytes}",
+            )
         try:
             payload = json.loads(raw)
         except json.JSONDecodeError as exc:
             snapshot.reject("malformed_json")
-            raise HTTPException(status_code=400,
-                                detail="malformed JSON") from exc
+            raise HTTPException(status_code=400, detail="malformed JSON") from exc
 
         from vidimus.receivers.otlp import otlp_request_to_vidimus_traces
+
         traces = otlp_request_to_vidimus_traces(payload, workspace=workspace)
         n_spans = sum(len(t.spans) for t in traces)
         if n_spans > policy.max_spans_per_request:
             snapshot.reject("too_many_spans")
             raise HTTPException(
-                status_code=413,
-                detail=f"{n_spans} spans exceeds "
-                       f"{policy.max_spans_per_request}")
+                status_code=413, detail=f"{n_spans} spans exceeds {policy.max_spans_per_request}"
+            )
 
         target = store if store is not None else receiver._store
         for t in traces:
-            mark_provenance(t, "ingested_otlp",
-                            detail={"workspace": workspace,
-                                    "authenticated": policy.token is not None})
+            mark_provenance(
+                t,
+                "ingested_otlp",
+                detail={"workspace": workspace, "authenticated": policy.token is not None},
+            )
             target.add_trace(t)
         snapshot.traces_ingested += len(traces)
         snapshot.spans_ingested += n_spans
-        return {"partialSuccess": {}, "stored": len(traces),
-                "provenance": "ingested_otlp"}
+        return {"partialSuccess": {}, "stored": len(traces), "provenance": "ingested_otlp"}
 
     @app.get("/observability")
-    def observability() -> dict:  # pragma: no cover - trivial
+    def observability() -> dict[str, Any]:  # pragma: no cover - trivial
         return {"service": snapshot.to_dict(), "policy": policy.describe()}
 
     receiver.vidimus_snapshot = snapshot  # type: ignore[attr-defined]
-    receiver.vidimus_policy = policy      # type: ignore[attr-defined]
+    receiver.vidimus_policy = policy  # type: ignore[attr-defined]
     return receiver

@@ -9,12 +9,16 @@ import math
 
 import pytest
 
+from vidimus.federate import MIN_PARTIES, Contribution, aggregate, check_privacy_floor, diversity
 from vidimus.metrics import calibrate
-from vidimus.federate import (MIN_PARTIES, Contribution, aggregate,
-                              check_privacy_floor, diversity)
-from vidimus.optimize import (Stratum, compare_allocations, neyman_allocation,
-                              plan_for_width, proportional_allocation,
-                              value_of_information)
+from vidimus.optimize import (
+    Stratum,
+    compare_allocations,
+    neyman_allocation,
+    plan_for_width,
+    proportional_allocation,
+    value_of_information,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -51,8 +55,10 @@ def test_neyman_refuses_to_run_on_guessed_spreads():
 
 
 def test_neyman_beats_proportional_when_spreads_differ():
-    strata = [Stratum("quiet", 500, sd=0.05, sd_source="pilot"),
-              Stratum("noisy", 500, sd=0.50, sd_source="pilot")]
+    strata = [
+        Stratum("quiet", 500, sd=0.05, sd_source="pilot"),
+        Stratum("noisy", 500, sd=0.50, sd_source="pilot"),
+    ]
     prop = proportional_allocation(strata, 100)
     ney = neyman_allocation(strata, 100)
     assert ney.expected_variance < prop.expected_variance
@@ -60,8 +66,10 @@ def test_neyman_beats_proportional_when_spreads_differ():
 
 
 def test_neyman_offers_nothing_when_spreads_are_equal():
-    strata = [Stratum("a", 400, sd=0.3, sd_source="pilot"),
-              Stratum("b", 400, sd=0.3, sd_source="pilot")]
+    strata = [
+        Stratum("a", 400, sd=0.3, sd_source="pilot"),
+        Stratum("b", 400, sd=0.3, sd_source="pilot"),
+    ]
     cmp = compare_allocations(strata, 80)
     assert cmp["variance_reduction"] == pytest.approx(0.0, abs=1e-6)
     assert "no gain" in cmp["summary"]
@@ -112,15 +120,15 @@ def test_plan_validates_its_inputs():
 
 def test_more_sampling_is_refused_when_it_cannot_change_the_decision():
     """The cheapest audit is the one not run."""
-    out = value_of_information(current_width=0.04, threshold_distance=0.20,
-                               current_n=200)
+    out = value_of_information(current_width=0.04, threshold_distance=0.20, current_n=200)
     assert out["more_sampling_can_change_the_decision"] is False
     assert "Spend the budget elsewhere" in out["note"]
 
 
 def test_a_decision_near_the_threshold_reports_the_quadratic_cost():
-    out = value_of_information(current_width=0.20, threshold_distance=0.02,
-                               current_n=200, cost_per_item=0.5)
+    out = value_of_information(
+        current_width=0.20, threshold_distance=0.02, current_n=200, cost_per_item=0.5
+    )
     assert out["more_sampling_can_change_the_decision"] is True
     assert out["approximate_items_needed"] > 200
     assert out["estimated_cost"] is not None
@@ -130,22 +138,28 @@ def test_a_decision_near_the_threshold_reports_the_quadratic_cost():
 # ---------------------------------------------------------------------------
 # federate
 # ---------------------------------------------------------------------------
-def _contrib(party, samples, *, judges=("judge-a",), method="llm_judge",
-             key=None):
-    m, _ = calibrate(f"m-{party}", samples, method=method,
-                     judges=list(judges) if method == "llm_judge" else [],
-                     seed=0)
-    return Contribution(party=party, metric=m, key_id=key or f"k-{party}",
-                        judges=tuple(judges), method=method)
+def _contrib(party, samples, *, judges=("judge-a",), method="llm_judge", key=None):
+    m, _ = calibrate(
+        f"m-{party}",
+        samples,
+        method=method,
+        judges=list(judges) if method == "llm_judge" else [],
+        seed=0,
+    )
+    return Contribution(
+        party=party, metric=m, key_id=key or f"k-{party}", judges=tuple(judges), method=method
+    )
 
 
 def test_a_party_without_a_sample_size_cannot_be_weighted():
     """Weighting parties equally lets a 10-item audit outvote a 10,000-item one."""
+
     class Bare:
         n = 0
         point_estimate = 0.5
         ci_low = 0.4
         ci_high = 0.6
+
     with pytest.raises(ValueError, match="cannot be weighted"):
         Contribution(party="p", metric=Bare(), key_id="k")
 
@@ -173,9 +187,11 @@ def test_identical_judges_are_reported_as_one_opinion():
 
 
 def test_shared_judges_are_named_even_when_sets_differ():
-    cs = [_contrib("a", [1, 0] * 50, judges=("x", "y")),
-          _contrib("b", [1, 0] * 50, judges=("x", "z")),
-          _contrib("c", [1, 0] * 50, judges=("x", "w"))]
+    cs = [
+        _contrib("a", [1, 0] * 50, judges=("x", "y")),
+        _contrib("b", [1, 0] * 50, judges=("x", "z")),
+        _contrib("c", [1, 0] * 50, judges=("x", "w")),
+    ]
     d = diversity(cs)
     assert d["shared_judges"] == ["x"]
     assert "correlated to that extent" in d["note"]
@@ -183,9 +199,11 @@ def test_shared_judges_are_named_even_when_sets_differ():
 
 def test_the_aggregate_does_not_average_intervals():
     """The error vidimus.metrics refuses locally is no more correct here."""
-    cs = [_contrib("a", [1] * 40 + [0] * 60),
-          _contrib("b", [1] * 45 + [0] * 55),
-          _contrib("c", [1] * 42 + [0] * 58)]
+    cs = [
+        _contrib("a", [1] * 40 + [0] * 60),
+        _contrib("b", [1] * 45 + [0] * 55),
+        _contrib("c", [1] * 42 + [0] * 58),
+    ]
     res = aggregate("rate", cs)
     mean_low = sum(c.metric.ci_low for c in cs) / 3
     mean_high = sum(c.metric.ci_high for c in cs) / 3
@@ -210,9 +228,11 @@ def test_dropping_independence_widens_the_interval():
 
 
 def test_high_heterogeneity_says_one_figure_misrepresents_everyone():
-    cs = [_contrib("a", [1] * 5 + [0] * 95),
-          _contrib("b", [1] * 50 + [0] * 50),
-          _contrib("c", [1] * 95 + [0] * 5)]
+    cs = [
+        _contrib("a", [1] * 5 + [0] * 95),
+        _contrib("b", [1] * 50 + [0] * 50),
+        _contrib("c", [1] * 95 + [0] * 5),
+    ]
     res = aggregate("rate", cs)
     assert res.heterogeneity > 2.0
     assert "misrepresents all of them" in res.summary

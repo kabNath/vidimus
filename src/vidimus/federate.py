@@ -61,8 +61,9 @@ class Contribution:
     reports no n cannot be weighted and is refused: weighting every party
     equally would let a 10-item audit outvote a 10,000-item one.
     """
+
     party: str
-    metric: Any                      # vidimus.audit.schemas.CalibratedMetric
+    metric: Any  # vidimus.audit.schemas.CalibratedMetric
     key_id: str
     judges: tuple[str, ...] = ()
     method: str = "heuristic"
@@ -73,7 +74,8 @@ class Contribution:
             raise ValueError(
                 f"party {self.party!r} reports no sample size; it cannot be "
                 f"weighted, and weighting parties equally lets a 10-item audit "
-                f"outvote a 10,000-item one.")
+                f"outvote a 10,000-item one."
+            )
         lo = getattr(self.metric, "ci_low", None)
         hi = getattr(self.metric, "ci_high", None)
         if lo is None or hi is None or hi < lo:
@@ -84,10 +86,10 @@ def check_privacy_floor(contributions: Sequence[Contribution]) -> None:
     """Refuse an aggregate small enough to invert."""
     parties = {c.party for c in contributions}
     if len(parties) < len(contributions):
-        dupes = [p for p in parties
-                 if sum(1 for c in contributions if c.party == p) > 1]
-        raise ValueError(f"duplicate contributions from {sorted(dupes)}: a "
-                         f"party counted twice is weighted twice")
+        dupes = [p for p in parties if sum(1 for c in contributions if c.party == p) > 1]
+        raise ValueError(
+            f"duplicate contributions from {sorted(dupes)}: a party counted twice is weighted twice"
+        )
     if len(parties) < MIN_PARTIES:
         raise ValueError(
             f"{len(parties)} parties is below the {MIN_PARTIES}-party floor. "
@@ -95,10 +97,11 @@ def check_privacy_floor(contributions: Sequence[Contribution]) -> None:
             f"contributions recovers the last one exactly, so a smaller "
             f"federation publishes its participants' figures. Add parties, or "
             f"publish the contributions openly and drop the pretence of "
-            f"aggregation.")
+            f"aggregation."
+        )
 
 
-def diversity(contributions: Sequence[Contribution]) -> dict:
+def diversity(contributions: Sequence[Contribution]) -> dict[str, Any]:
     """How independent are these parties, really?
 
     Shared judges are the common failure: a federation whose members all call
@@ -108,8 +111,9 @@ def diversity(contributions: Sequence[Contribution]) -> dict:
     methods = {c.method for c in contributions}
     keys = {c.key_id for c in contributions}
     all_judges = set().union(*judge_sets) if judge_sets else set()
-    shared = (set.intersection(*[set(j) for j in judge_sets])
-              if judge_sets and all(judge_sets) else set())
+    shared = (
+        set.intersection(*[set(j) for j in judge_sets]) if judge_sets and all(judge_sets) else set()
+    )
 
     identical_judges = len(set(judge_sets)) == 1 and bool(all_judges)
     return {
@@ -118,17 +122,20 @@ def diversity(contributions: Sequence[Contribution]) -> dict:
         "distinct_methods": sorted(methods),
         "distinct_keys": len(keys),
         "shared_judges": sorted(shared),
-        "independent_enough_to_corroborate": not identical_judges
-        and len(methods) > 1,
+        "independent_enough_to_corroborate": not identical_judges and len(methods) > 1,
         "note": (
             "every party uses the same judges: their agreement measures the "
             "judges, not the systems. This is one opinion with "
             f"{len(contributions)} signatures."
-            if identical_judges else
-            f"{len(set(judge_sets))} distinct judge sets across "
+            if identical_judges
+            else f"{len(set(judge_sets))} distinct judge sets across "
             f"{len(contributions)} parties"
-            + (f"; {sorted(shared)} is common to all of them, so the "
-               f"contributions are correlated to that extent" if shared else "")
+            + (
+                f"; {sorted(shared)} is common to all of them, so the "
+                f"contributions are correlated to that extent"
+                if shared
+                else ""
+            )
         ),
     }
 
@@ -142,23 +149,30 @@ class FederatedResult:
     total_n: int
     parties: int
     heterogeneity: float
-    diversity: dict
+    diversity: dict[str, Any]
     assumptions: list[str] = field(default_factory=list)
     scope: list[str] = field(default_factory=list)
     summary: str = ""
 
-    def to_dict(self) -> dict:
-        return {"name": self.name, "point_estimate": self.point_estimate,
-                "ci_low": self.ci_low, "ci_high": self.ci_high,
-                "total_n": self.total_n, "parties": self.parties,
-                "heterogeneity": self.heterogeneity,
-                "diversity": self.diversity,
-                "assumptions": list(self.assumptions),
-                "scope": list(self.scope), "summary": self.summary}
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "point_estimate": self.point_estimate,
+            "ci_low": self.ci_low,
+            "ci_high": self.ci_high,
+            "total_n": self.total_n,
+            "parties": self.parties,
+            "heterogeneity": self.heterogeneity,
+            "diversity": self.diversity,
+            "assumptions": list(self.assumptions),
+            "scope": list(self.scope),
+            "summary": self.summary,
+        }
 
 
-def aggregate(name: str, contributions: Sequence[Contribution], *,
-              assume_independent: bool = True) -> FederatedResult:
+def aggregate(
+    name: str, contributions: Sequence[Contribution], *, assume_independent: bool = True
+) -> FederatedResult:
     """Combine party metrics into one figure, with its assumptions attached.
 
     The point estimate is the n-weighted mean. The interval comes from
@@ -192,14 +206,13 @@ def aggregate(name: str, contributions: Sequence[Contribution], *,
         combined_var = sum(w * w * v for w, v in zip(weights, variances, strict=True))
     else:
         # Worst case under arbitrary correlation: the standard deviations add.
-        combined_var = (sum(w * math.sqrt(v)
-                            for w, v in zip(weights, variances, strict=True))) ** 2
+        combined_var = (sum(w * math.sqrt(v) for w, v in zip(weights, variances, strict=True))) ** 2
 
     half = 1.96 * math.sqrt(combined_var)
     independent_half = 1.96 * math.sqrt(
-        sum(w * w * v for w, v in zip(weights, variances, strict=True)))
-    worst_half = 1.96 * sum(w * math.sqrt(v)
-                            for w, v in zip(weights, variances, strict=True))
+        sum(w * w * v for w, v in zip(weights, variances, strict=True))
+    )
+    worst_half = 1.96 * sum(w * math.sqrt(v) for w, v in zip(weights, variances, strict=True))
 
     # Heterogeneity: spread of estimates against mean within-party sd.
     between = statistics.pstdev(ests) if len(ests) > 1 else 0.0
@@ -210,36 +223,41 @@ def aggregate(name: str, contributions: Sequence[Contribution], *,
     assumptions = [
         "each party's interval is approximately symmetric and normal-shaped; "
         "for a bootstrap interval that is an approximation",
-        "each party measured what it says it measured -- unverifiable from "
-        "here",
+        "each party measured what it says it measured -- unverifiable from here",
     ]
     if assume_independent:
         assumptions.append(
             f"the parties are INDEPENDENT. If they are not, this interval is "
             f"too narrow: under arbitrary correlation the half-width would be "
             f"{worst_half:.4f} instead of {independent_half:.4f}, a factor of "
-            f"{worst_half / max(independent_half, 1e-12):.1f}")
+            f"{worst_half / max(independent_half, 1e-12):.1f}"
+        )
     else:
         assumptions.append(
             "no independence assumed: the half-width is the worst case under "
-            "arbitrary correlation, which is conservative")
+            "arbitrary correlation, which is conservative"
+        )
 
     notes = []
     if het > 2.0:
         notes.append(
             f"heterogeneity {het} -- the parties' estimates are spread far "
             f"wider than their own intervals, so they are measuring different "
-            f"things and one pooled figure misrepresents all of them")
+            f"things and one pooled figure misrepresents all of them"
+        )
     if not div["independent_enough_to_corroborate"]:
-        notes.append("the parties are not independent enough for agreement to "
-                     "corroborate anything")
+        notes.append("the parties are not independent enough for agreement to corroborate anything")
 
     return FederatedResult(
-        name=name, point_estimate=round(point, 6),
+        name=name,
+        point_estimate=round(point, 6),
         ci_low=round(max(0.0, point - half), 6),
         ci_high=round(min(1.0, point + half), 6),
-        total_n=total_n, parties=len({c.party for c in contributions}),
-        heterogeneity=het, diversity=div, assumptions=assumptions,
+        total_n=total_n,
+        parties=len({c.party for c in contributions}),
+        heterogeneity=het,
+        diversity=div,
+        assumptions=assumptions,
         scope=[
             "the aggregate is signed over the contributions' digests, so a "
             "verifier can confirm WHICH figures were combined",
@@ -251,5 +269,6 @@ def aggregate(name: str, contributions: Sequence[Contribution], *,
             f"{name}: {point:.4f} [{max(0.0, point - half):.4f}, "
             f"{min(1.0, point + half):.4f}] over {total_n:,} items from "
             f"{len({c.party for c in contributions})} parties"
-            + ("; " + "; ".join(notes) if notes else "")),
+            + ("; " + "; ".join(notes) if notes else "")
+        ),
     )

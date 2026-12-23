@@ -45,9 +45,9 @@ __all__ = [
     "AuthConfigError",
     "ServiceConfig",
     "TokenPolicy",
-    "load_token",
     "build_envelope",
     "create_app",
+    "load_token",
     "require_token",
     "service_info",
 ]
@@ -65,10 +65,13 @@ class AuthConfigError(RuntimeError):
     harder to diagnose than one that refuses to start."""
 
 
-def load_token(*, env_var: str = "VIDIMUS_AUTH_TOKEN",
-               file_var: str = "VIDIMUS_AUTH_TOKEN_FILE",
-               insecure_var: str = "VIDIMUS_ALLOW_INSECURE",
-               fingerprint_log=None) -> tuple[str | None, str]:
+def load_token(
+    *,
+    env_var: str = "VIDIMUS_AUTH_TOKEN",
+    file_var: str = "VIDIMUS_AUTH_TOKEN_FILE",
+    insecure_var: str = "VIDIMUS_ALLOW_INSECURE",
+    fingerprint_log: Callable[[str], None] | None = None,
+) -> tuple[str | None, str]:
     """Resolve the caller token. Returns (token, source); None disables auth.
 
     Order: the variable, then a file, then an explicit insecure escape hatch.
@@ -85,6 +88,7 @@ def load_token(*, env_var: str = "VIDIMUS_AUTH_TOKEN",
     implementation. vidimus.service had only the single-variable form.
     """
     import logging
+
     log = logging.getLogger(__name__)
 
     tok = os.environ.get(env_var)
@@ -94,39 +98,44 @@ def load_token(*, env_var: str = "VIDIMUS_AUTH_TOKEN",
             raise AuthConfigError(
                 f"{env_var} is shorter than {MIN_TOKEN_LENGTH} characters. "
                 f"Use at least 16 bytes of entropy, e.g. "
-                f"`openssl rand -hex 32`.")
+                f"`openssl rand -hex 32`."
+            )
         return tok, f"env {env_var}"
 
     path = os.environ.get(file_var)
     if path:
         from pathlib import Path
+
         try:
             tok = Path(path).read_text().strip()
         except OSError:
-            raise AuthConfigError(
-                f"{file_var} is set but the file cannot be read") from None
+            raise AuthConfigError(f"{file_var} is set but the file cannot be read") from None
         if len(tok) < MIN_TOKEN_LENGTH:
             raise AuthConfigError(
-                f"the token in {file_var} is shorter than "
-                f"{MIN_TOKEN_LENGTH} characters")
+                f"the token in {file_var} is shorter than {MIN_TOKEN_LENGTH} characters"
+            )
         return tok, f"file {path}"
 
     if os.environ.get(insecure_var) == "1":
         log.warning(
             "AUTHENTICATION DISABLED (%s=1). Every caller that can reach this "
             "service can obtain a signature from its signing key. Local "
-            "development only.", insecure_var)
+            "development only.",
+            insecure_var,
+        )
         return None, f"disabled ({insecure_var}=1)"
 
     raise AuthConfigError(
         f"No caller token configured. Set {env_var} or {file_var}. Refusing "
         f"to start: without one, this service signs for anyone who can reach "
-        f"it. For LOCAL DEVELOPMENT ONLY, set {insecure_var}=1.")
+        f"it. For LOCAL DEVELOPMENT ONLY, set {insecure_var}=1."
+    )
 
 
 def token_fingerprint(token: str) -> str:
     """A short, non-reversible label for logs. Never the token itself."""
     import hashlib
+
     return hashlib.sha256(token.encode()).hexdigest()[:12]
 
 
@@ -150,12 +159,15 @@ class TokenPolicy:
         self.enabled = token is not None
         if self.enabled:
             import logging
+
             logging.getLogger(__name__).warning(
                 "caller authentication enabled: token=%s source=%s",
-                token_fingerprint(token or ""), source)
+                token_fingerprint(token or ""),
+                source,
+            )
 
     @classmethod
-    def from_env(cls, **kw) -> "TokenPolicy":
+    def from_env(cls, **kw: Any) -> TokenPolicy:
         tok, src = load_token(**kw)
         return cls(tok, src)
 
@@ -164,22 +176,24 @@ class TokenPolicy:
         if not self.enabled:
             return
         from fastapi import HTTPException, status
+
         if not authorization:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="missing Authorization header",
-                headers={"WWW-Authenticate": "Bearer"})
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         scheme, _, presented = authorization.partition(" ")
         if scheme.lower() != "bearer" or not presented:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Authorization must be 'Bearer <token>'",
-                headers={"WWW-Authenticate": "Bearer"})
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         # Constant time: a length-sensitive or early-exit comparison leaks the
         # token one byte at a time to a caller who can measure latency.
         if not hmac.compare_digest(presented.strip(), self._token or ""):
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
-                                detail="invalid token")
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="invalid token")
 
 
 @dataclass(frozen=True)
@@ -190,6 +204,7 @@ class ServiceConfig:
     start without a token, because the alternative -- defaulting to open when
     the variable is missing -- turns a deployment mistake into a silent one.
     """
+
     token: str | None = None
     allow_unauthenticated: bool = False
     token_env: str = "VIDIMUS_SERVICE_TOKEN"
@@ -206,14 +221,16 @@ class ServiceConfig:
                 f"no caller token: set {self.token_env} or pass token=. To run "
                 f"an open service, pass allow_unauthenticated=True "
                 f"explicitly -- it is never inferred from a missing variable, "
-                f"because that turns a deployment mistake into a silent one.")
+                f"because that turns a deployment mistake into a silent one."
+            )
         if self.resolved_token() is not None and len(self.resolved_token() or "") < 16:
             raise RuntimeError(
                 "caller token is shorter than 16 characters; a token that "
-                "short is guessable at service rates")
+                "short is guessable at service rates"
+            )
 
 
-def require_token(config: ServiceConfig) -> Callable:
+def require_token(config: ServiceConfig) -> Callable[..., Any]:
     """A dependency that checks the bearer token in constant time.
 
     hmac.compare_digest, not ==: a byte-by-byte comparison leaks the token's
@@ -226,9 +243,9 @@ def require_token(config: ServiceConfig) -> Callable:
         if expected is None:
             return  # open by explicit configuration; recorded in /health
         from fastapi import HTTPException
+
         if not authorization or not authorization.lower().startswith("bearer "):
-            raise HTTPException(status_code=401,
-                                detail="missing bearer token")
+            raise HTTPException(status_code=401, detail="missing bearer token")
         presented = authorization.split(" ", 1)[1].strip()
         if not hmac.compare_digest(presented, expected):
             raise HTTPException(status_code=401, detail="invalid token")
@@ -236,11 +253,15 @@ def require_token(config: ServiceConfig) -> Callable:
     return _check
 
 
-def build_envelope(*, assessment: dict, attests: Sequence[str],
-                   does_not_attest: Sequence[str],
-                   signature: dict | None = None,
-                   key_id: str | None = None,
-                   verified: bool | None = None) -> dict:
+def build_envelope(
+    *,
+    assessment: dict[str, Any],
+    attests: Sequence[str],
+    does_not_attest: Sequence[str],
+    signature: dict[str, Any] | None = None,
+    key_id: str | None = None,
+    verified: bool | None = None,
+) -> dict[str, Any]:
     """The response envelope: integrity and assessment, never merged.
 
     A signature proves that a document is unmodified under the key named in
@@ -253,7 +274,8 @@ def build_envelope(*, assessment: dict, attests: Sequence[str],
         raise ValueError(
             "a signed response must state both what it attests and what it "
             "does not. A signature with no stated scope invites the reader to "
-            "treat cryptographic integrity as a verdict on correctness.")
+            "treat cryptographic integrity as a verdict on correctness."
+        )
     env: dict[str, Any] = {
         "assessment": assessment,
         "integrity": {
@@ -261,7 +283,8 @@ def build_envelope(*, assessment: dict, attests: Sequence[str],
             "key_id": key_id,
             "signature_verified": verified,
             "attests": list(attests),
-            "does_not_attest": list(does_not_attest) + [
+            "does_not_attest": [
+                *does_not_attest,
                 "that the assessment above is factually correct",
                 "whose key this is: the signature verifies under the key "
                 "embedded in the document; binding that key to an identity "
@@ -275,23 +298,25 @@ def build_envelope(*, assessment: dict, attests: Sequence[str],
     return env
 
 
-def service_info(config: ServiceConfig) -> dict:
+def service_info(config: ServiceConfig) -> dict[str, Any]:
     """What /health reports. The auth posture is visible on purpose."""
     from vidimus import __version__
+
     return {
         "service": config.title,
         "library_version": __version__,
         "authenticated": config.resolved_token() is not None,
         "open_by_configuration": config.resolved_token() is None,
-        "note": ("this service accepts unauthenticated calls because it was "
-                 "started with allow_unauthenticated=True"
-                 if config.resolved_token() is None else
-                 "callers must present a bearer token"),
+        "note": (
+            "this service accepts unauthenticated calls because it was "
+            "started with allow_unauthenticated=True"
+            if config.resolved_token() is None
+            else "callers must present a bearer token"
+        ),
     }
 
 
-def create_app(config: ServiceConfig | None = None, *,
-               include_default_routes: bool = True):
+def create_app(config: ServiceConfig | None = None, *, include_default_routes: bool = True) -> Any:
     """Build the FastAPI application.
 
     The sidecar calls this and registers its own routes on the returned app,
@@ -309,12 +334,12 @@ def create_app(config: ServiceConfig | None = None, *,
             "vidimus.service needs FastAPI, which is in the 'otel' extra: "
             "pip install 'vidimus[otel]'. It is deliberately not a core "
             "dependency, so that importing vidimus does not pull a web "
-            "framework into a library consumer.") from e
+            "framework into a library consumer."
+        ) from e
 
     from vidimus import __version__
 
-    app = FastAPI(title=config.title,
-                  version=config.version or __version__)
+    app = FastAPI(title=config.title, version=config.version or __version__)
     checker = require_token(config)
 
     def _auth(authorization: str | None = Header(default=None)) -> None:
@@ -324,17 +349,19 @@ def create_app(config: ServiceConfig | None = None, *,
     app.state.vidimus_auth = Depends(_auth)
 
     if include_default_routes:
+
         @app.get("/health")
-        def health() -> dict:  # pragma: no cover - trivial
+        def health() -> dict[str, Any]:  # pragma: no cover - trivial
             return service_info(config)
 
         @app.get("/capabilities")
-        def capabilities() -> dict:  # pragma: no cover - trivial
+        def capabilities() -> dict[str, Any]:  # pragma: no cover - trivial
             return {
                 "envelope": "integrity and assessment are separate fields",
                 "signing": "Ed25519 over RFC 8785 canonical JSON",
-                "identity": ("not established by a signature alone; bind keys "
-                             "through an external anchor"),
+                "identity": (
+                    "not established by a signature alone; bind keys through an external anchor"
+                ),
                 "private_keys": "never served by any route",
             }
 

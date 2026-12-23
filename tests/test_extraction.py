@@ -8,16 +8,21 @@ the solver reason confidently from a false premise.
 
 import pytest
 
-from vidimus.neurosym.extraction import (CONTROLLED_CASES, ExtractionCase,
-                                         extract_all, extract_propositional,
-                                         run_extraction_benchmark,
-                                         score_extraction)
+from vidimus.neurosym.extraction import (
+    CONTROLLED_CASES,
+    ExtractionCase,
+    extract_all,
+    extract_propositional,
+    run_extraction_benchmark,
+    score_extraction,
+)
 
 
 def test_the_numeric_extractor_alone_drops_capability_requirements():
     """The gap this module closes: core.extract emits only NumericConstraint,
     so 'shall support X' -- most of a real specification -- was unparsed."""
     from vidimus.neurosym.core import extract
+
     spec, unparsed = extract("The UE shall support carrier aggregation.")
     assert spec.numeric == [] and len(unparsed) == 1
 
@@ -42,15 +47,14 @@ def test_a_sentence_with_two_modals_abstains_on_BOTH_paths():
     on only the propositional path left core.extract pulling '23 dBm' out with
     'the ue' as the variable -- the same wrong premise by another route."""
     text = "The UE shall support CA and shall not exceed 23 dBm."
-    spec, unparsed, counts = extract_all(text)
+    _spec, unparsed, counts = extract_all(text)
     assert counts["numeric_constraints"] == 0
     assert counts["propositional_rules"] == 0
     assert any("multiple modal verbs" in u for u in unparsed)
 
 
 def test_a_conditional_abstains_rather_than_asserting_its_consequent():
-    spec, unparsed = extract_propositional(
-        "The UE shall support beamforming when the band is n78.")
+    spec, unparsed = extract_propositional("The UE shall support beamforming when the band is n78.")
     assert spec.rules == []
     assert any("conditional" in u for u in unparsed)
 
@@ -66,14 +70,12 @@ def test_negation_inside_the_object_is_not_a_negated_literal():
 def test_a_verb_outside_the_closed_set_abstains():
     """Widening the verb set raises recall and starts matching sentences that
     are not requirements, which is the misparse class."""
-    spec, unparsed = extract_propositional(
-        "The UE shall gracefully degrade its service.")
+    spec, unparsed = extract_propositional("The UE shall gracefully degrade its service.")
     assert spec.rules == [] and unparsed
 
 
 def test_prose_without_a_modality_abstains():
-    spec, unparsed = extract_propositional(
-        "Carrier aggregation improves throughput.")
+    spec, unparsed = extract_propositional("Carrier aggregation improves throughput.")
     assert spec.rules == [] and unparsed
 
 
@@ -96,15 +98,13 @@ def test_different_capabilities_do_not_collide():
 # ---------------------------------------------------------------------------
 def test_the_scorer_separates_missed_from_misparsed():
     out = score_extraction()
-    assert set(out) >= {"missed", "misparsed", "spurious",
-                        "correct_abstentions"}
+    assert set(out) >= {"missed", "misparsed", "spurious", "correct_abstentions"}
     assert "worse than the abstention" in out["reading"]
 
 
 def test_a_contradictory_case_is_refused():
     with pytest.raises(ValueError, match="abstention AND output"):
-        score_extraction([ExtractionCase("bad", "x", expect_rules=1,
-                                         expect_abstain=True)])
+        score_extraction([ExtractionCase("bad", "x", expect_rules=1, expect_abstain=True)])
 
 
 def test_the_controlled_set_includes_cases_written_to_break_it():
@@ -114,8 +114,7 @@ def test_the_controlled_set_includes_cases_written_to_break_it():
     assert "two_requirements_one_sentence" in names
     assert "passive_voice" in names
     assert "nested_clause" in names
-    adversarial = next(c for c in CONTROLLED_CASES
-                       if c.name == "two_requirements_one_sentence")
+    adversarial = next(c for c in CONTROLLED_CASES if c.name == "two_requirements_one_sentence")
     assert "FOUND A DEFECT" in adversarial.note
 
 
@@ -143,6 +142,5 @@ def test_the_scope_keeps_the_four_quantities_apart():
     others."""
     joined = " ".join(score_extraction()["scope"])
     assert "FOUR QUANTITIES" in joined
-    for q in ("extraction accuracy", "coverage", "abstention",
-              "solver accuracy"):
+    for q in ("extraction accuracy", "coverage", "abstention", "solver accuracy"):
         assert q in joined

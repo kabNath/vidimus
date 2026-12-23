@@ -32,9 +32,10 @@ human-labelled set. Cryptography bounds the accounting, not the judgement.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Iterable, Literal, Sequence
+from typing import Any, Final, Literal
 
 from pydantic import BaseModel, Field
 
@@ -42,8 +43,12 @@ from vidimus.audit.canonical import canonicalize
 from vidimus.audit.keys import KeyPair, public_key_from_hex
 from vidimus.audit.signing import sign_hex, verify_hex
 
-EXPECTED_SCHEMA = "vidimus.run-manifest.expected.v1"
-COMPLETION_SCHEMA = "vidimus.run-manifest.completion.v1"
+EXPECTED_SCHEMA: Final[Literal["vidimus.run-manifest.expected.v1"]] = (
+    "vidimus.run-manifest.expected.v1"
+)
+COMPLETION_SCHEMA: Final[Literal["vidimus.run-manifest.completion.v1"]] = (
+    "vidimus.run-manifest.completion.v1"
+)
 
 #: Fields that MUST be identical in both manifests. A completion manifest that
 #: disagrees with its expected manifest on any of these describes a different
@@ -84,7 +89,7 @@ class _Signed(BaseModel):
     signature: str | None = None
     public_key: str | None = None
 
-    def signable(self) -> dict:
+    def signable(self) -> dict[str, Any]:
         """The payload the signature covers: every field except the signature block."""
         skip = {"key_id", "issued_at", "content_hash", "signature", "public_key"}
         body = {k: v for k, v in self.model_dump().items() if k not in skip}
@@ -250,7 +255,7 @@ class ReconciliationReport:
     def failed(self) -> list[Check]:
         return [c for c in self.checks if not c.passed]
 
-    def as_dict(self) -> dict:
+    def as_dict(self) -> dict[str, Any]:
         return {
             "complete": self.complete,
             "checks": [
@@ -299,74 +304,114 @@ def reconcile(
     bind_issues = check_binding(expected, completion)
     try:
         if completion.expected_manifest_sha256 != manifest_sha256(expected):
-            bind_issues.insert(0, "expected_manifest_sha256 does not match the "
-                                  "expected manifest supplied")
+            bind_issues.insert(
+                0, "expected_manifest_sha256 does not match the expected manifest supplied"
+            )
     except ValueError as exc:
         bind_issues.insert(0, str(exc))
     checks.append(Check("manifest_binding", not bind_issues, "; ".join(bind_issues)))
 
     # 2. cardinality
     n_ok = len(got_ids) == expected.expected_count == completion.verdict_count
-    checks.append(Check(
-        "cardinality", n_ok,
-        f"expected {expected.expected_count}, declared {completion.verdict_count}, "
-        f"present {len(got_ids)}"))
+    checks.append(
+        Check(
+            "cardinality",
+            n_ok,
+            f"expected {expected.expected_count}, declared {completion.verdict_count}, "
+            f"present {len(got_ids)}",
+        )
+    )
 
     # 3. omission
     missing = sorted(exp_set - got_set)
-    checks.append(Check("no_omissions", not missing,
-                        f"{len(missing)} expected item(s) never assessed", missing))
+    checks.append(
+        Check(
+            "no_omissions", not missing, f"{len(missing)} expected item(s) never assessed", missing
+        )
+    )
 
     # 4. surplus
     surplus = sorted(got_set - exp_set)
-    checks.append(Check("no_surplus", not surplus,
-                        f"{len(surplus)} verdict(s) for items never committed to",
-                        surplus))
+    checks.append(
+        Check(
+            "no_surplus",
+            not surplus,
+            f"{len(surplus)} verdict(s) for items never committed to",
+            surplus,
+        )
+    )
 
     # 5. duplicates
     dupes = sorted({i for i in got_ids if got_ids.count(i) > 1})
-    checks.append(Check("no_duplicates", not dupes,
-                        f"{len(dupes)} item(s) assessed more than once", dupes))
+    checks.append(
+        Check("no_duplicates", not dupes, f"{len(dupes)} item(s) assessed more than once", dupes)
+    )
 
     # 6. identifier integrity
     if verdict_text_hashes is None:
-        checks.append(Check("identifier_integrity", False,
-                            "not checked: no per-item text hashes supplied"))
+        checks.append(
+            Check("identifier_integrity", False, "not checked: no per-item text hashes supplied")
+        )
     else:
         pairs = [(i, verdict_text_hashes.get(i, "")) for i in exp_ids]
         recomputed = expected_digest(pairs)
         bad = [i for i in exp_ids if i not in verdict_text_hashes]
         ok = recomputed == expected.expected_digest and not bad
-        checks.append(Check(
-            "identifier_integrity", ok,
-            "expected_digest recomputes" if ok else
-            "item text does not match what the expected manifest bound to these ids",
-            bad))
+        checks.append(
+            Check(
+                "identifier_integrity",
+                ok,
+                "expected_digest recomputes"
+                if ok
+                else "item text does not match what the expected manifest bound to these ids",
+                bad,
+            )
+        )
 
     # 7. ordering
     common = [i for i in got_ids if i in exp_set]
     order_ok = common == [i for i in exp_ids if i in got_set]
-    checks.append(Check("ordering", order_ok,
-                        "verdict order follows the committed order" if order_ok
-                        else "verdicts are not in the committed order"))
+    checks.append(
+        Check(
+            "ordering",
+            order_ok,
+            "verdict order follows the committed order"
+            if order_ok
+            else "verdicts are not in the committed order",
+        )
+    )
 
     # 8. set integrity
     if recomputed_merkle_root is None:
-        checks.append(Check("set_integrity", False,
-                            "not checked: no recomputed root supplied"))
+        checks.append(Check("set_integrity", False, "not checked: no recomputed root supplied"))
     else:
         ok = recomputed_merkle_root == completion.merkle_root
-        checks.append(Check("set_integrity", ok,
-                            f"declared {completion.merkle_root[:16]}..., "
-                            f"recomputed {recomputed_merkle_root[:16]}..."))
+        checks.append(
+            Check(
+                "set_integrity",
+                ok,
+                f"declared {completion.merkle_root[:16]}..., "
+                f"recomputed {recomputed_merkle_root[:16]}...",
+            )
+        )
 
     return ReconciliationReport(checks)
 
 
 __all__ = [
-    "EXPECTED_SCHEMA", "COMPLETION_SCHEMA", "BINDING_FIELDS",
-    "ExpectedManifest", "CompletionManifest",
-    "build_expected", "sign_manifest", "verify_manifest", "manifest_sha256",
-    "expected_digest", "check_binding", "reconcile",
-    "Check", "ReconciliationReport", "sha256_hex",
+    "BINDING_FIELDS",
+    "COMPLETION_SCHEMA",
+    "EXPECTED_SCHEMA",
+    "Check",
+    "CompletionManifest",
+    "ExpectedManifest",
+    "ReconciliationReport",
+    "build_expected",
+    "check_binding",
+    "expected_digest",
+    "manifest_sha256",
+    "reconcile",
+    "sha256_hex",
+    "sign_manifest",
+    "verify_manifest",
 ]

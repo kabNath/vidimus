@@ -38,9 +38,10 @@ from __future__ import annotations
 import itertools
 import math
 import re
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Iterable
+from typing import Any, ClassVar
 
 
 class Verdict(str, Enum):
@@ -64,7 +65,7 @@ class Literal:
     name: str
     negated: bool = False
 
-    def __neg__(self) -> "Literal":
+    def __neg__(self) -> Literal:
         return Literal(self.name, not self.negated)
 
     def __str__(self) -> str:
@@ -74,10 +75,11 @@ class Literal:
 @dataclass(frozen=True)
 class Clause:
     """A disjunction of literals."""
+
     literals: tuple[Literal, ...]
 
     def __str__(self) -> str:
-        return " ∨ ".join(str(l) for l in self.literals) or "⊥"
+        return " ∨ ".join(str(lit) for lit in self.literals) or "⊥"
 
 
 @dataclass
@@ -89,6 +91,7 @@ class Rule:
     one is the most common way a conformance checker produces false
     non-conformant verdicts. They are recorded and reported separately.
     """
+
     rule_id: str
     antecedent: tuple[Literal, ...]
     consequent: Literal
@@ -101,41 +104,52 @@ class Rule:
         head = self.consequent
         if self.modality is Modality.PROHIBITED:
             head = -head
-        return [Clause(tuple([-a for a in self.antecedent]) + (head,))]
+        return [Clause((*[-a for a in self.antecedent], head))]
 
 
 @dataclass
 class NumericConstraint:
     """`variable op value`, checked over the rationals, not by the SAT core."""
+
     constraint_id: str
     variable: str
-    op: str                      # <=, <, >=, >, ==, !=
+    op: str  # <=, <, >=, >, ==, !=
     value: float
     modality: Modality = Modality.MANDATORY
     source: str = ""
 
-    _OPS = {"<=": lambda a, b: a <= b, "<": lambda a, b: a < b,
-            ">=": lambda a, b: a >= b, ">": lambda a, b: a > b,
-            "==": lambda a, b: a == b, "!=": lambda a, b: a != b}
+    _OPS: ClassVar[dict[str, Callable[[float, float], bool]]] = {
+        "<=": lambda a, b: a <= b,
+        "<": lambda a, b: a < b,
+        ">=": lambda a, b: a >= b,
+        ">": lambda a, b: a > b,
+        "==": lambda a, b: a == b,
+        "!=": lambda a, b: a != b,
+    }
 
     def holds(self, value: float) -> bool:
         try:
-            return self._OPS[self.op](value, self.value)
+            return bool(self._OPS[self.op](value, self.value))
         except KeyError:
-            raise ValueError(f"unknown operator {self.op!r}")
+            raise ValueError(f"unknown operator {self.op!r}") from None
 
     def interval(self) -> tuple[float, float]:
         """The permitted range, for contradiction detection."""
         inf = math.inf
-        return {"<=": (-inf, self.value), "<": (-inf, self.value),
-                ">=": (self.value, inf), ">": (self.value, inf),
-                "==": (self.value, self.value),
-                "!=": (-inf, inf)}[self.op]
+        return {
+            "<=": (-inf, self.value),
+            "<": (-inf, self.value),
+            ">=": (self.value, inf),
+            ">": (self.value, inf),
+            "==": (self.value, self.value),
+            "!=": (-inf, inf),
+        }[self.op]
 
 
 @dataclass
 class Spec:
     """A specification: rules, numeric constraints and declared facts."""
+
     rules: list[Rule] = field(default_factory=list)
     numeric: list[NumericConstraint] = field(default_factory=list)
     facts: dict[str, bool] = field(default_factory=dict)
@@ -152,8 +166,9 @@ class Spec:
 # ---------------------------------------------------------------------------
 # DPLL
 # ---------------------------------------------------------------------------
-def _unit_propagate(clauses: list[Clause], assign: dict[str, bool]
-                    ) -> tuple[list[Clause] | None, dict[str, bool]]:
+def _unit_propagate(
+    clauses: list[Clause], assign: dict[str, bool]
+) -> tuple[list[Clause] | None, dict[str, bool]]:
     assign = dict(assign)
     changed = True
     while changed:
@@ -162,36 +177,36 @@ def _unit_propagate(clauses: list[Clause], assign: dict[str, bool]
         for c in clauses:
             lits = []
             satisfied = False
-            for l in c.literals:
-                v = assign.get(l.name)
+            for lit in c.literals:
+                v = assign.get(lit.name)
                 if v is None:
-                    lits.append(l)
-                elif v != l.negated:          # literal is true
+                    lits.append(lit)
+                elif v != lit.negated:  # literal is true
                     satisfied = True
                     break
             if satisfied:
                 continue
             if not lits:
-                return None, assign           # empty clause: conflict
+                return None, assign  # empty clause: conflict
             simplified.append(Clause(tuple(lits)))
         clauses = simplified
         for c in clauses:
             if len(c.literals) == 1:
-                l = c.literals[0]
-                assign[l.name] = not l.negated
+                lit = c.literals[0]
+                assign[lit.name] = not lit.negated
                 changed = True
                 break
     return clauses, assign
 
 
-def solve(clauses: list[Clause], symbols: Iterable[str],
-          assume: dict[str, bool] | None = None
-          ) -> tuple[bool, dict[str, bool]]:
+def solve(
+    clauses: list[Clause], symbols: Iterable[str], assume: dict[str, bool] | None = None
+) -> tuple[bool, dict[str, bool]]:
     """DPLL. Returns (satisfiable, a satisfying assignment if any)."""
     symbols = sorted(set(symbols))
     assign = dict(assume or {})
 
-    def rec(cl: list[Clause], a: dict[str, bool]) -> tuple[bool, dict]:
+    def rec(cl: list[Clause], a: dict[str, bool]) -> tuple[bool, dict[str, bool]]:
         cl2, a2 = _unit_propagate(cl, a)
         if cl2 is None:
             return False, {}
@@ -214,8 +229,8 @@ def brute_force(clauses: list[Clause], symbols: Iterable[str]) -> bool:
     """Reference implementation, for testing the solver against."""
     syms = sorted(set(symbols))
     for bits in itertools.product([False, True], repeat=len(syms)):
-        a = dict(zip(syms, bits))
-        if all(any(a[l.name] != l.negated for l in c.literals) for c in clauses):
+        a = dict(zip(syms, bits, strict=True))
+        if all(any(a[lit.name] != lit.negated for lit in c.literals) for c in clauses):
             return True
     return False
 
@@ -234,12 +249,17 @@ class Reasoning:
     assignment: dict[str, bool] = field(default_factory=dict)
     trace: list[str] = field(default_factory=list)
 
-    def to_dict(self) -> dict:
-        return {"verdict": self.verdict.value, "reason": self.reason,
-                "violated": self.violated, "missing": self.missing,
-                "contradictions": self.contradictions,
-                "advisory": self.advisory, "assignment": self.assignment,
-                "trace": self.trace}
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "verdict": self.verdict.value,
+            "reason": self.reason,
+            "violated": self.violated,
+            "missing": self.missing,
+            "contradictions": self.contradictions,
+            "advisory": self.advisory,
+            "assignment": self.assignment,
+            "trace": self.trace,
+        }
 
 
 def _numeric_contradictions(cs: list[NumericConstraint]) -> list[str]:
@@ -264,7 +284,8 @@ def _numeric_contradictions(cs: list[NumericConstraint]) -> list[str]:
         if lo > hi or (lo == hi and (strict_lo or strict_hi)):
             out.append(
                 f"{var}: constraints {[f'{c.op}{c.value}' for c in group]} "
-                f"cannot be satisfied together (empty interval)")
+                f"cannot be satisfied together (empty interval)"
+            )
     return out
 
 
@@ -272,11 +293,12 @@ def evaluate(spec: Spec) -> Reasoning:
     """Decide the verdict symbolically, with the reason attached."""
     trace: list[str] = []
     hard = [c for r in spec.rules for c in r.to_clauses()]
-    advisory = [f"{r.rule_id} ({r.modality.value}): not enforced"
-                for r in spec.rules
-                if r.modality in (Modality.RECOMMENDED, Modality.OPTIONAL)]
-    trace.append(f"{len(spec.rules)} rules -> {len(hard)} hard clauses, "
-                 f"{len(advisory)} advisory")
+    advisory = [
+        f"{r.rule_id} ({r.modality.value}): not enforced"
+        for r in spec.rules
+        if r.modality in (Modality.RECOMMENDED, Modality.OPTIONAL)
+    ]
+    trace.append(f"{len(spec.rules)} rules -> {len(hard)} hard clauses, {len(advisory)} advisory")
 
     contradictions = _numeric_contradictions(spec.numeric)
 
@@ -286,30 +308,34 @@ def evaluate(spec: Spec) -> Reasoning:
     if not sat_spec:
         contradictions.append(
             "the mandatory rules are mutually unsatisfiable: no configuration "
-            "can satisfy this specification")
-    trace.append(f"specification self-consistency: "
-                 f"{'ok' if sat_spec else 'CONTRADICTORY'}")
+            "can satisfy this specification"
+        )
+    trace.append(f"specification self-consistency: {'ok' if sat_spec else 'CONTRADICTORY'}")
 
     if contradictions:
-        return Reasoning(Verdict.INDETERMINATE,
-                         "the specification contradicts itself",
-                         contradictions=contradictions, advisory=advisory,
-                         trace=trace)
+        return Reasoning(
+            Verdict.INDETERMINATE,
+            "the specification contradicts itself",
+            contradictions=contradictions,
+            advisory=advisory,
+            trace=trace,
+        )
 
     # Numeric checks against measurements, with missing ones named.
-    violated, missing = [], []
+    violated: list[str] = []
+    missing: list[str] = []
     for c in spec.numeric:
         if c.variable not in spec.measurements:
             if c.modality is Modality.MANDATORY:
-                missing.append(f"{c.constraint_id}: no measurement for "
-                               f"{c.variable!r}")
+                missing.append(f"{c.constraint_id}: no measurement for {c.variable!r}")
             continue
         if not c.holds(spec.measurements[c.variable]):
-            msg = (f"{c.constraint_id}: {c.variable}="
-                   f"{spec.measurements[c.variable]} violates "
-                   f"{c.op}{c.value}")
-            (violated if c.modality is Modality.MANDATORY
-             else advisory).append(msg)
+            msg = (
+                f"{c.constraint_id}: {c.variable}="
+                f"{spec.measurements[c.variable]} violates "
+                f"{c.op}{c.value}"
+            )
+            (violated if c.modality is Modality.MANDATORY else advisory).append(msg)
     trace.append(f"numeric: {len(violated)} violated, {len(missing)} missing")
 
     # Two mandatory rules with the same antecedent and opposing consequents
@@ -317,7 +343,7 @@ def evaluate(spec: Spec) -> Reasoning:
     # of the rules alone misses this, because the rules are vacuously
     # satisfied by making every antecedent false.
     for i, a in enumerate(spec.rules):
-        for b in spec.rules[i + 1:]:
+        for b in spec.rules[i + 1 :]:
             if a.modality not in (Modality.MANDATORY, Modality.PROHIBITED):
                 continue
             if b.modality not in (Modality.MANDATORY, Modality.PROHIBITED):
@@ -327,18 +353,25 @@ def evaluate(spec: Spec) -> Reasoning:
             ca = -a.consequent if a.modality is Modality.PROHIBITED else a.consequent
             cb = -b.consequent if b.modality is Modality.PROHIBITED else b.consequent
             if ca == -cb:
-                ante_holds = all(spec.facts.get(l.name, None) == (not l.negated)
-                                 for l in a.antecedent) if a.antecedent else True
+                ante_holds = (
+                    all(spec.facts.get(lit.name, None) == (not lit.negated) for lit in a.antecedent)
+                    if a.antecedent
+                    else True
+                )
                 if ante_holds:
                     contradictions.append(
                         f"{a.rule_id} and {b.rule_id} require {ca} and {cb} "
                         f"under the same premises: no configuration can "
-                        f"satisfy both")
+                        f"satisfy both"
+                    )
     if contradictions:
-        return Reasoning(Verdict.INDETERMINATE,
-                         "the specification contradicts itself",
-                         contradictions=contradictions, advisory=advisory,
-                         trace=trace)
+        return Reasoning(
+            Verdict.INDETERMINATE,
+            "the specification contradicts itself",
+            contradictions=contradictions,
+            advisory=advisory,
+            trace=trace,
+        )
 
     # Propositional: are the facts consistent with the mandatory rules, and
     # do the rules force anything the facts contradict?
@@ -353,8 +386,10 @@ def evaluate(spec: Spec) -> Reasoning:
             if not s:
                 violated.append(f"{r.rule_id}: violated by the declared facts")
         if not violated:
-            violated.append("the declared facts violate the rules jointly, "
-                            "though no single rule is violated alone")
+            violated.append(
+                "the declared facts violate the rules jointly, "
+                "though no single rule is violated alone"
+            )
     trace.append(f"propositional: {'consistent' if sat else 'VIOLATED'}")
 
     # ENTAILMENT, not satisfiability. This is the distinction the whole
@@ -375,50 +410,58 @@ def evaluate(spec: Spec) -> Reasoning:
         goal = -r.consequent if r.modality is Modality.PROHIBITED else r.consequent
         ante_unknown = [a.name for a in r.antecedent if a.name not in spec.facts]
         if ante_unknown:
-            missing.append(f"{r.rule_id}: premises {ante_unknown} are "
-                           f"undetermined, so the rule neither applies nor "
-                           f"is discharged")
+            missing.append(
+                f"{r.rule_id}: premises {ante_unknown} are "
+                f"undetermined, so the rule neither applies nor "
+                f"is discharged"
+            )
             continue
-        if not all(spec.facts.get(a.name) == (not a.negated)
-                   for a in r.antecedent):
-            continue                     # antecedent false: vacuously met
+        if not all(spec.facts.get(a.name) == (not a.negated) for a in r.antecedent):
+            continue  # antecedent false: vacuously met
         # The rule under test is excluded from the premises. Including it
         # would make every requirement entail itself -- the rule says X, so
         # X follows -- and the verdict would be CONFORMANT for any
         # requirement whatsoever, including ones nothing has established.
         # That was the second form of the same error: ambiguous cases scored
         # 0/4, every one a false conformant.
-        others = [c for other in spec.rules if other is not r
-                  for c in other.to_clauses()]
-        entailed = not solve(others + [Clause((-goal,))], spec.symbols(),
-                             assume=assumed)[0]
+        others = [c for other in spec.rules if other is not r for c in other.to_clauses()]
+        entailed = not solve([*others, Clause((-goal,))], spec.symbols(), assume=assumed)[0]
         if not entailed:
-            refuted = not solve(others + [Clause((goal,))], spec.symbols(),
-                                assume=assumed)[0]
+            refuted = not solve([*others, Clause((goal,))], spec.symbols(), assume=assumed)[0]
             if refuted:
                 if not any(r.rule_id in v for v in violated):
-                    violated.append(f"{r.rule_id}: the declared facts refute "
-                                    f"{goal}")
+                    violated.append(f"{r.rule_id}: the declared facts refute {goal}")
             else:
                 missing.append(
-                    f"{r.rule_id}: {goal} is neither established nor refuted "
-                    f"by the declared facts")
+                    f"{r.rule_id}: {goal} is neither established nor refuted by the declared facts"
+                )
 
     if violated:
-        return Reasoning(Verdict.NON_CONFORMANT,
-                         f"{len(violated)} mandatory requirement(s) violated",
-                         violated=violated, missing=missing,
-                         advisory=advisory, assignment=model, trace=trace)
+        return Reasoning(
+            Verdict.NON_CONFORMANT,
+            f"{len(violated)} mandatory requirement(s) violated",
+            violated=violated,
+            missing=missing,
+            advisory=advisory,
+            assignment=model,
+            trace=trace,
+        )
     if missing:
-        return Reasoning(Verdict.INDETERMINATE,
-                         f"{len(missing)} premise(s) missing: the evidence "
-                         f"does not decide the question",
-                         missing=missing, advisory=advisory,
-                         assignment=model, trace=trace)
-    return Reasoning(Verdict.CONFORMANT,
-                     "every mandatory requirement is satisfied by the "
-                     "declared facts and measurements",
-                     advisory=advisory, assignment=model, trace=trace)
+        return Reasoning(
+            Verdict.INDETERMINATE,
+            f"{len(missing)} premise(s) missing: the evidence does not decide the question",
+            missing=missing,
+            advisory=advisory,
+            assignment=model,
+            trace=trace,
+        )
+    return Reasoning(
+        Verdict.CONFORMANT,
+        "every mandatory requirement is satisfied by the declared facts and measurements",
+        advisory=advisory,
+        assignment=model,
+        trace=trace,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -430,7 +473,9 @@ _NUM = re.compile(
     r"(?:shall|must|should|may) be at least|"
     r"(?:shall|must|should|may) be below|"
     r"(?:shall|must|should|may) be exactly)\s*"
-    r"(?P<val>-?\d+(?:\.\d+)?)", re.I)
+    r"(?P<val>-?\d+(?:\.\d+)?)",
+    re.I,
+)
 
 
 def _phrase_op(phrase: str) -> str:
@@ -466,24 +511,35 @@ def extract(text: str, *, prefix: str = "r") -> tuple[Spec, list[str]]:
     """
     spec = Spec()
     unparsed: list[str] = []
-    for i, raw in enumerate(s.strip() for s in re.split(r"(?<=[.;])\s+", text)
-                            if s.strip()):
+    for i, raw in enumerate(s.strip() for s in re.split(r"(?<=[.;])\s+", text) if s.strip()):
         low = raw.lower()
-        mod = (Modality.PROHIBITED if (" shall not " in f" {low} " or
-                                       " must not " in f" {low} ")
-               else Modality.MANDATORY if (" shall " in f" {low} " or
-                                           " must " in f" {low} ")
-               else Modality.RECOMMENDED if " should " in f" {low} "
-               else Modality.OPTIONAL if " may " in f" {low} " else None)
+        mod = (
+            Modality.PROHIBITED
+            if (" shall not " in f" {low} " or " must not " in f" {low} ")
+            else Modality.MANDATORY
+            if (" shall " in f" {low} " or " must " in f" {low} ")
+            else Modality.RECOMMENDED
+            if " should " in f" {low} "
+            else Modality.OPTIONAL
+            if " may " in f" {low} "
+            else None
+        )
         if mod is None:
             unparsed.append(raw)
             continue
         m = _NUM.search(low)
         if m:
             op = _phrase_op(m.group("op"))
-            spec.numeric.append(NumericConstraint(
-                constraint_id=f"{prefix}{i}", variable=m.group("var").strip(),
-                op=op, value=float(m.group("val")), modality=mod, source=raw))
+            spec.numeric.append(
+                NumericConstraint(
+                    constraint_id=f"{prefix}{i}",
+                    variable=m.group("var").strip(),
+                    op=op,
+                    value=float(m.group("val")),
+                    modality=mod,
+                    source=raw,
+                )
+            )
         else:
             unparsed.append(raw)
     return spec, unparsed
