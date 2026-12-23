@@ -25,6 +25,17 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
+import numpy.typing as npt
+
+#: The array a bootstrap statistic receives. `bootstrap_ci` builds it with
+#: `np.asarray(samples, dtype=np.float64)`, so the dtype is not a guess.
+#:
+#: Written out rather than as a bare `np.ndarray` because `ndarray` is generic
+#: in shape and dtype. Recent numpy gives those parameters PEP 696 defaults, so
+#: a bare use passes there, but numpy versions without the defaults reject it
+#: under `disallow_any_generics` — which is how strict mode is configured here.
+#: Spelling it in full is correct on both, and says what the array actually is.
+FloatArray = npt.NDArray[np.float64]
 
 
 @dataclass(frozen=True)
@@ -40,7 +51,7 @@ class BootstrapCI:
 
 def bootstrap_ci(
     samples: list[float],
-    statistic: Callable[[np.ndarray], float] = np.mean,
+    statistic: Callable[[FloatArray], float] = np.mean,
     iterations: int = 1000,
     confidence: float = 0.95,
     seed: int | None = None,

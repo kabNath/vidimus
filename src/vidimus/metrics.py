@@ -42,6 +42,7 @@ import numpy as np
 from vidimus.audit.schemas import CalibratedMetric
 from vidimus.audit.uncertainty import (
     BootstrapCI,
+    FloatArray,
     bootstrap_ci,
     cohens_kappa,
     fleiss_kappa,
@@ -163,7 +164,7 @@ def calibrate(
     method: Literal["llm_judge", "heuristic", "human"],
     judges: Sequence[str] = (),
     judge_ratings: Sequence[Sequence[int]] | None = None,
-    statistic: Callable[[np.ndarray], float] = np.mean,
+    statistic: Callable[[FloatArray], float] = np.mean,
     iterations: int = 1000,
     confidence: float = 0.95,
     seed: int | None = None,
