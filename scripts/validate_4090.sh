@@ -30,7 +30,7 @@ BUNDLE_DIR=""
 [[ "${1:-}" == "--with-bundles" ]] && BUNDLE_DIR="${2:?--with-bundles needs a directory}"
 
 mkdir -p "$LOGDIR"
-declare -a NAMES=() RESULTS=()
+declare -a NAMES=() RESULTS=() MISMATCH=()
 step() {                       # step <name> <command...>
   local name="$1"; shift
   local log="$LOGDIR/$(echo "$name" | tr ' /' '__').log"
@@ -65,7 +65,25 @@ echo "logs:             $LOGDIR"
 
 # ------------------------------------------------------- 1. import bundles --
 # Incremental bundles: each needs its base commit present, so fetch origin
-# first. Nothing is merged here — the branches are only made available.
+# first. Nothing is merged here — the branches are made available AND CHECKED
+# OUT, which is the point: fetching alone leaves the clone on whatever branch it
+# was on, and every step below would then validate that branch instead. An
+# earlier version of this script did exactly that, so the whole run could have
+# reported a clean main while the imported work went untested.
+VIDIMUS_BRANCH="${VIDIMUS_BRANCH:-feat/run-manifest}"
+SPECCONF_BRANCH="${SPECCONF_BRANCH:-feat/vidimus-dedup}"
+
+checkout_branch() {                 # checkout_branch <repo> <branch> <label>
+  local repo="$1" branch="$2" label="$3"
+  if [[ -n "$(git -C "$repo" status --porcelain)" ]]; then
+    echo "$repo has uncommitted changes; refusing to switch branches."
+    echo "Commit or stash them, then re-run. Nothing was changed."
+    return 1
+  fi
+  git -C "$repo" checkout "$branch" || return 1
+  echo "$label now at $(git -C "$repo" rev-parse --short HEAD) on $(git -C "$repo" rev-parse --abbrev-ref HEAD)"
+}
+
 if [[ -n "$BUNDLE_DIR" ]]; then
   vb=$(ls "$BUNDLE_DIR"/vidimus-cumulative-*.bundle 2>/dev/null | sort | tail -1)
   sb=$(ls "$BUNDLE_DIR"/spec-conformance-cumulative-*.bundle 2>/dev/null | sort | tail -1)
@@ -74,13 +92,32 @@ if [[ -n "$BUNDLE_DIR" ]]; then
     step "bundle: fetch vidimus"   git -C "$VIDIMUS" fetch "$vb" \
       'refs/heads/feat/run-manifest:refs/heads/feat/run-manifest' \
       'refs/heads/chore/release-tag-version-guard:refs/heads/chore/release-tag-version-guard'
+    step "bundle: check out $VIDIMUS_BRANCH" checkout_branch "$VIDIMUS" "$VIDIMUS_BRANCH" "vidimus"
   else skip "bundle: vidimus" "no vidimus-cumulative-*.bundle in $BUNDLE_DIR"; fi
   if [[ -n "$sb" && -n "$SPECCONF" ]]; then
     step "bundle: verify spec-conformance" git -C "$SPECCONF" bundle verify "$sb"
     step "bundle: fetch spec-conformance"  git -C "$SPECCONF" fetch "$sb" \
       'refs/heads/feat/vidimus-dedup:refs/heads/feat/vidimus-dedup'
+    step "bundle: check out $SPECCONF_BRANCH" checkout_branch "$SPECCONF" "$SPECCONF_BRANCH" "spec-conformance"
   else skip "bundle: spec-conformance" "no bundle, or the clone was not found"; fi
 fi
+
+# Whatever route got us here, say exactly what is about to be validated. A run
+# that silently tested main is worse than a run that failed.
+echo
+echo "about to validate:"
+for pair in "vidimus:$VIDIMUS:$VIDIMUS_BRANCH" "spec-conformance:${SPECCONF:-}:$SPECCONF_BRANCH"; do
+  name="${pair%%:*}"; rest="${pair#*:}"; repo="${rest%%:*}"; want="${rest#*:}"
+  [[ -z "$repo" ]] && { echo "  $name: clone not found"; continue; }
+  at=$(git -C "$repo" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "?")
+  sha=$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || echo "?")
+  if [[ "$at" == "$want" ]]; then
+    echo "  $name: $at @ $sha"
+  else
+    echo "  $name: $at @ $sha   <-- NOT $want"
+    MISMATCH+=("$name is on '$at', not '$want'")
+  fi
+done
 
 # --------------------------------------------------------- 2. environment --
 if [[ ! -x "$VENV/bin/python" ]]; then
@@ -164,6 +201,16 @@ fi
 # -------------------------------------------------------------- 7. summary --
 printf '\n\033[1m================ SUMMARY ================\033[0m\n'
 fail=0
+if (( ${#MISMATCH[@]} )); then
+  # Not a warning. If the wrong branch was validated, every "ok" below is about
+  # the wrong code, which is worse than a plain failure because it looks fine.
+  printf '\033[1mWRONG BRANCH VALIDATED:\033[0m\n'
+  for m in "${MISMATCH[@]}"; do printf '  %s\n' "$m"; done
+  printf '  Check out the right branch (or pass --with-bundles, or set\n'
+  printf '  VIDIMUS_BRANCH / SPECCONF_BRANCH) and run again. Results below are\n'
+  printf '  about whatever was checked out, not the imported work.\n\n'
+  fail=$(( fail + ${#MISMATCH[@]} ))
+fi
 for i in "${!NAMES[@]}"; do
   printf '  %-8s %s\n' "${RESULTS[$i]}" "${NAMES[$i]}"
   [[ "${RESULTS[$i]}" == "FAILED" ]] && fail=$((fail+1))
