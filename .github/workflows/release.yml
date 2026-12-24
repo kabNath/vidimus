@@ -47,6 +47,32 @@ jobs:
           pip install twine
           twine check --strict dist/*
 
+      # Added as a post-merge follow-up. The build already checks that dist/
+      # matches pyproject.toml, and the `pypi` environment is currently
+      # restricted to the tag v0.1.0a4 — but nothing checks that the TAG and the
+      # declared version agree. Once that restriction is lifted for a later
+      # release, `git tag v0.2.0` on a tree still declaring 0.1.0a4 would build,
+      # pass every check, and publish 0.1.0a4 under a v0.2.0 tag and GitHub
+      # release. This step is the missing comparison. It runs only for a tag
+      # push, so workflow_dispatch rehearsals are unaffected.
+      - name: The tag must match the declared version
+        if: github.event_name == 'push'
+        run: |
+          python - <<'PY'
+          import os, pathlib, sys, tomllib
+          tag = os.environ["GITHUB_REF_NAME"]
+          want = tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]["version"]
+          if tag != f"v{want}":
+              sys.exit(
+                  f"tag {tag!r} does not match the declared version {want!r}.\n"
+                  f"Expected the tag v{want}. Either tag v{want}, or bump\n"
+                  f"project.version in pyproject.toml to match {tag!r} first.\n"
+                  f"Publishing a version the tag does not name makes the release\n"
+                  f"and the index disagree, and PyPI uploads cannot be replaced."
+              )
+          print(f"tag {tag} matches the declared version {want}")
+          PY
+
       - name: The built name and version must be the ones declared
         run: |
           python - <<'PY'
