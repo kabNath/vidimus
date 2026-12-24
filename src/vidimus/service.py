@@ -132,6 +132,21 @@ def load_token(
     )
 
 
+def check_token_length(token: str) -> None:
+    """One minimum for every service of this library."""
+    if len(token) < MIN_TOKEN_LENGTH:
+        raise RuntimeError(
+            f"caller token is shorter than {MIN_TOKEN_LENGTH} characters, hence guessable: "
+            f"generate one with `openssl rand -hex 32`"
+        )
+
+
+def same_token(presented: str, expected: str) -> bool:
+    """Constant-time comparison. Over bytes: compare_digest raises TypeError on
+    a str that is not ASCII, which let a caller turn a refusal into a 500."""
+    return hmac.compare_digest(presented.encode("utf-8"), expected.encode("utf-8"))
+
+
 def token_fingerprint(token: str) -> str:
     """A short, non-reversible label for logs. Never the token itself."""
     import hashlib
@@ -192,7 +207,7 @@ class TokenPolicy:
             )
         # Constant time: a length-sensitive or early-exit comparison leaks the
         # token one byte at a time to a caller who can measure latency.
-        if not hmac.compare_digest(presented.strip(), self._token or ""):
+        if not same_token(presented.strip(), self._token or ""):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="invalid token")
 
 
@@ -223,11 +238,8 @@ class ServiceConfig:
                 f"explicitly -- it is never inferred from a missing variable, "
                 f"because that turns a deployment mistake into a silent one."
             )
-        if self.resolved_token() is not None and len(self.resolved_token() or "") < 16:
-            raise RuntimeError(
-                "caller token is shorter than 16 characters; a token that "
-                "short is guessable at service rates"
-            )
+        if self.resolved_token() is not None:
+            check_token_length(self.resolved_token() or "")
 
 
 def require_token(config: ServiceConfig) -> Callable[..., Any]:
@@ -247,7 +259,7 @@ def require_token(config: ServiceConfig) -> Callable[..., Any]:
         if not authorization or not authorization.lower().startswith("bearer "):
             raise HTTPException(status_code=401, detail="missing bearer token")
         presented = authorization.split(" ", 1)[1].strip()
-        if not hmac.compare_digest(presented, expected):
+        if not same_token(presented, expected):
             raise HTTPException(status_code=401, detail="invalid token")
 
     return _check
@@ -332,7 +344,7 @@ def create_app(config: ServiceConfig | None = None, *, include_default_routes: b
     except ImportError as e:  # pragma: no cover - exercised by the extras test
         raise RuntimeError(
             "vidimus.service needs FastAPI, which is in the 'otel' extra: "
-            "pip install 'vidimus[otel]'. It is deliberately not a core "
+            "pip install 'vidimus-audit[otel]'. It is deliberately not a core "
             "dependency, so that importing vidimus does not pull a web "
             "framework into a library consumer."
         ) from e
@@ -358,7 +370,7 @@ def create_app(config: ServiceConfig | None = None, *, include_default_routes: b
         def capabilities() -> dict[str, Any]:  # pragma: no cover - trivial
             return {
                 "envelope": "integrity and assessment are separate fields",
-                "signing": "Ed25519 over RFC 8785 canonical JSON",
+                "signing": "Ed25519 over RFC 8785-style canonical JSON",
                 "identity": (
                     "not established by a signature alone; bind keys through an external anchor"
                 ),

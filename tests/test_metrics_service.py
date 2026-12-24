@@ -173,6 +173,20 @@ def test_auth_is_required_unless_opened_explicitly(monkeypatch):
 def test_a_short_token_is_refused():
     with pytest.raises(RuntimeError, match="guessable"):
         ServiceConfig(token="short").validate()
+    with pytest.raises(RuntimeError, match="shorter than 32"):
+        ServiceConfig(token="t" * 31).validate()
+
+
+def test_a_token_that_is_not_ascii_is_refused_not_a_crash():
+    from vidimus.service import TokenPolicy, require_token
+
+    fastapi = pytest.importorskip("fastapi")
+    with pytest.raises(fastapi.HTTPException) as e:
+        TokenPolicy("t" * 32).check("Bearer é")
+    assert e.value.status_code == 403
+    with pytest.raises(fastapi.HTTPException) as e:
+        require_token(ServiceConfig(token="t" * 32))("Bearer é")
+    assert e.value.status_code == 401
 
 
 def test_health_shows_that_a_service_is_open():

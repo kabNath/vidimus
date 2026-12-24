@@ -43,10 +43,13 @@ attestation that claims local provenance.
 # uses only syntax that Python 3.10 evaluates natively, so the import buys
 # nothing here and costs a working endpoint.
 
+import json
 import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
+
+from vidimus.service import check_token_length, same_token
 
 __all__ = [
     "PROVENANCE_KEY",
@@ -199,9 +202,11 @@ class IngestionPolicy:
                 "that anyone who can reach the port can write traces that will "
                 "appear in a signed attestation."
             )
-        if self.allow_unauthenticated and self.bind_host == "0.0.0.0":
+        if self.token is not None:
+            check_token_length(self.token)
+        if self.token is None and self.bind_host not in ("127.0.0.1", "::1", "localhost"):
             raise RuntimeError(
-                "refusing to bind 0.0.0.0 with authentication waived: that "
+                f"refusing to bind {self.bind_host} with authentication waived: that "
                 "accepts audit-store writes from anywhere on the network. "
                 "Bind 127.0.0.1, or supply a token."
             )
@@ -257,6 +262,28 @@ class ObservabilitySnapshot:
         }
 
 
+def _oversized_attribute(node: Any, limit: int) -> str | None:
+    """The key of the first attribute whose value is larger than `limit`, at
+    any level of an OTLP request: resource, scope, span, event or link."""
+    if isinstance(node, dict):
+        attributes = node.get("attributes")
+        if isinstance(attributes, list):
+            for a in attributes:
+                value = json.dumps(a.get("value"), ensure_ascii=False)
+                if len(value.encode("utf-8", "surrogatepass")) > limit:
+                    return str(a.get("key"))
+        children: Any = node.values()
+    elif isinstance(node, list):
+        children = node
+    else:
+        return None
+    for child in children:
+        found = _oversized_attribute(child, limit)
+        if found is not None:
+            return found
+    return None
+
+
 def secure_otlp_receiver(workspace: str, *, policy: IngestionPolicy, store: Any = None) -> Any:
     """An OTLPHttpReceiver with the policy enforced and provenance stamped.
 
@@ -265,8 +292,6 @@ def secure_otlp_receiver(workspace: str, *, policy: IngestionPolicy, store: Any 
     protocol bug to live. What this adds is the auth check, the size bounds,
     the provenance stamp on every accepted trace, and the counters.
     """
-    import json
-
     policy.validate()
     from vidimus.receivers.otlp import OTLPHttpReceiver
 
@@ -276,44 +301,62 @@ def secure_otlp_receiver(workspace: str, *, policy: IngestionPolicy, store: Any 
     try:
         from fastapi import Header, HTTPException, Request
     except ImportError as e:  # pragma: no cover
-        raise RuntimeError("secure_otlp_receiver needs vidimus[otel]") from e
+        raise RuntimeError("secure_otlp_receiver needs vidimus-audit[otel]") from e
 
     app = receiver.app
     # Drop the permissive route and re-register a bounded one. The parsing
     # function is reused unchanged.
     app.router.routes = [r for r in app.router.routes if getattr(r, "path", None) != "/v1/traces"]
 
-    import hmac as _hmac
+    def refusal(authorization: str | None) -> tuple[str, str] | None:
+        """(reason, message) if this caller must be refused."""
+        if policy.token is None:
+            return None
+        if not authorization or not authorization.lower().startswith("bearer "):
+            return "missing_token", "missing bearer token"
+        if not same_token(authorization.split(" ", 1)[1].strip(), policy.token):
+            return "bad_token", "invalid token"
+        return None
 
     @app.post("/v1/traces")
     async def receive(
         request: Request, authorization: str | None = Header(default=None)
     ) -> dict[str, Any]:
         snapshot.requests += 1
-        if policy.token is not None:
-            if not authorization or not authorization.lower().startswith("bearer "):
-                snapshot.reject("missing_token")
-                raise HTTPException(status_code=401, detail="missing bearer token")
-            if not _hmac.compare_digest(authorization.split(" ", 1)[1].strip(), policy.token):
-                snapshot.reject("bad_token")
-                raise HTTPException(status_code=401, detail="invalid token")
+        if refused := refusal(authorization):
+            snapshot.reject(refused[0])
+            raise HTTPException(status_code=401, detail=refused[1])
 
-        raw = await request.body()
-        if len(raw) > policy.max_payload_bytes:
-            snapshot.reject("payload_too_large")
-            raise HTTPException(
-                status_code=413,
-                detail=f"payload {len(raw)} bytes exceeds {policy.max_payload_bytes}",
-            )
+        # Counted while reading: a limit applied to a body already in memory
+        # does not protect the memory.
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > policy.max_payload_bytes:
+                snapshot.reject("payload_too_large")
+                raise HTTPException(
+                    status_code=413, detail=f"payload exceeds {policy.max_payload_bytes} bytes"
+                )
         try:
-            payload = json.loads(raw)
-        except json.JSONDecodeError as exc:
+            payload = json.loads(bytes(body))
+        except (ValueError, RecursionError) as exc:
             snapshot.reject("malformed_json")
             raise HTTPException(status_code=400, detail="malformed JSON") from exc
 
         from vidimus.receivers.otlp import otlp_request_to_vidimus_traces
 
-        traces = otlp_request_to_vidimus_traces(payload, workspace=workspace)
+        try:
+            too_large = _oversized_attribute(payload, policy.max_attribute_bytes)
+            traces = otlp_request_to_vidimus_traces(payload, workspace=workspace)
+        except (AttributeError, KeyError, TypeError, ValueError, RecursionError) as exc:
+            snapshot.reject("malformed_otlp")
+            raise HTTPException(status_code=400, detail="not an OTLP trace request") from exc
+        if too_large is not None:
+            snapshot.reject("attribute_too_large")
+            raise HTTPException(
+                status_code=413,
+                detail=f"an attribute exceeds {policy.max_attribute_bytes} bytes",
+            )
         n_spans = sum(len(t.spans) for t in traces)
         if n_spans > policy.max_spans_per_request:
             snapshot.reject("too_many_spans")
@@ -334,7 +377,9 @@ def secure_otlp_receiver(workspace: str, *, policy: IngestionPolicy, store: Any 
         return {"partialSuccess": {}, "stored": len(traces), "provenance": "ingested_otlp"}
 
     @app.get("/observability")
-    def observability() -> dict[str, Any]:  # pragma: no cover - trivial
+    def observability(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+        if refused := refusal(authorization):
+            raise HTTPException(status_code=401, detail=refused[1])
         return {"service": snapshot.to_dict(), "policy": policy.describe()}
 
     receiver.vidimus_snapshot = snapshot  # type: ignore[attr-defined]

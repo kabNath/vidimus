@@ -128,7 +128,7 @@ def test_ingestion_requires_a_token_by_default():
     """OTLP writes into the audit store, so an open port writes audit leaves."""
     with pytest.raises(RuntimeError, match="requires a token"):
         IngestionPolicy().validate()
-    IngestionPolicy(token="t" * 20).validate()
+    IngestionPolicy(token="t" * 32).validate()
 
 
 def test_open_ingestion_may_not_bind_every_interface():
@@ -143,11 +143,11 @@ def test_the_default_bind_is_loopback_not_every_interface():
 
 def test_limits_must_be_positive():
     with pytest.raises(ValueError, match="max_payload_bytes must be positive"):
-        IngestionPolicy(token="t" * 20, max_payload_bytes=0).validate()
+        IngestionPolicy(token="t" * 32, max_payload_bytes=0).validate()
 
 
 def test_policy_describes_the_provenance_it_assigns():
-    d = IngestionPolicy(token="t" * 20).describe()
+    d = IngestionPolicy(token="t" * 32).describe()
     assert d["ingested_provenance"] == "ingested_otlp"
     assert "below the default attestation floor" in d["note"]
 
@@ -184,13 +184,13 @@ def secured():
     from vidimus.storage.memory import InMemoryStore
 
     store = InMemoryStore()
-    recv = secure_otlp_receiver("ws", policy=IngestionPolicy(token="k" * 20), store=store)
+    recv = secure_otlp_receiver("ws", policy=IngestionPolicy(token="k" * 32), store=store)
     from fastapi.testclient import TestClient
 
     return TestClient(recv.app), store, recv
 
 
-AUTH = {"Authorization": "Bearer " + "k" * 20}
+AUTH = {"Authorization": "Bearer " + "k" * 32}
 SPAN_PAYLOAD = {
     "resourceSpans": [
         {
@@ -244,7 +244,7 @@ def test_an_oversized_payload_is_rejected_with_413():
     from vidimus.storage.memory import InMemoryStore
 
     recv = secure_otlp_receiver(
-        "ws", policy=IngestionPolicy(token="k" * 20, max_payload_bytes=50), store=InMemoryStore()
+        "ws", policy=IngestionPolicy(token="k" * 32, max_payload_bytes=50), store=InMemoryStore()
     )
     r = TestClient(recv.app).post("/v1/traces", json=SPAN_PAYLOAD, headers=AUTH)
     assert r.status_code == 413
@@ -279,7 +279,7 @@ def test_too_many_spans_is_rejected():
         ]
     }
     recv = secure_otlp_receiver(
-        "ws", policy=IngestionPolicy(token="k" * 20, max_spans_per_request=5), store=InMemoryStore()
+        "ws", policy=IngestionPolicy(token="k" * 32, max_spans_per_request=5), store=InMemoryStore()
     )
     r = TestClient(recv.app).post("/v1/traces", json=many, headers=AUTH)
     assert r.status_code == 413
@@ -289,5 +289,83 @@ def test_rejections_are_counted_by_reason(secured):
     client, _, _recv = secured
     client.post("/v1/traces", json={})
     client.post("/v1/traces", json={}, headers={"Authorization": "Bearer " + "w" * 20})
-    counts = client.get("/observability").json()["service"]["rejected"]
+    counts = client.get("/observability", headers=AUTH).json()["service"]["rejected"]
     assert counts == {"missing_token": 1, "bad_token": 1}
+
+
+def _client(**policy):
+    from fastapi.testclient import TestClient
+
+    from vidimus.observability import secure_otlp_receiver
+    from vidimus.storage.memory import InMemoryStore
+
+    store = InMemoryStore()
+    recv = secure_otlp_receiver(
+        "ws", policy=IngestionPolicy(**{"token": "k" * 32, **policy}), store=store
+    )
+    return TestClient(recv.app), store
+
+
+def test_the_service_counters_need_the_token(secured):
+    client, _, _ = secured
+    assert client.get("/observability").status_code == 401
+    assert client.get("/observability", headers=AUTH).status_code == 200
+
+
+def test_a_token_that_is_not_ascii_is_refused_not_a_crash(secured):
+    """REGRESSION: compare_digest raises TypeError on it, answered as a 500."""
+    client, _, _ = secured
+    r = client.post("/v1/traces", json={}, headers={"Authorization": "Bearer é".encode()})
+    assert r.status_code == 401
+
+
+def test_a_body_is_refused_before_it_has_all_been_read():
+    """REGRESSION: the limit was applied once the whole body was in memory."""
+    client, store = _client(max_payload_bytes=1000)
+    sent = 0
+
+    def chunks():
+        nonlocal sent
+        for _ in range(1000):
+            sent += 100
+            yield b" " * 100
+
+    r = client.post("/v1/traces", content=chunks(), headers=AUTH)
+    assert r.status_code == 413
+    assert store.count("ws") == 0
+
+
+def test_a_large_attribute_is_refused_wherever_it_is():
+    """REGRESSION: max_attribute_bytes was announced and never applied."""
+    import copy
+
+    client, store = _client(max_attribute_bytes=200)
+    assert client.post("/v1/traces", json=SPAN_PAYLOAD, headers=AUTH).status_code == 200
+    big = [{"key": "k", "value": {"stringValue": "x" * 200}}]
+    resource = copy.deepcopy(SPAN_PAYLOAD)
+    resource["resourceSpans"][0]["resource"] = {"attributes": big}
+    span = copy.deepcopy(SPAN_PAYLOAD)
+    span["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["attributes"] = big
+    event = copy.deepcopy(SPAN_PAYLOAD)
+    event["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["events"] = [{"attributes": big}]
+    for payload in (resource, span, event):
+        r = client.post("/v1/traces", json=payload, headers=AUTH)
+        assert (r.status_code, "attribute" in r.json()["detail"]) == (413, True)
+    assert store.count("ws") == 1
+
+
+@pytest.mark.parametrize("body", [b"[]", b'"x"', b'{"resourceSpans": 3}', b"[" * 100_000, b"\xff"])
+def test_a_body_that_is_not_otlp_is_a_client_error(body):
+    client, store = _client()
+    r = client.post("/v1/traces", content=body, headers=AUTH)
+    assert r.status_code == 400
+    assert store.count("ws") == 0
+
+
+def test_a_short_token_and_an_open_network_address_are_refused():
+    with pytest.raises(RuntimeError, match="shorter than 32"):
+        IngestionPolicy(token="t" * 31).validate()
+    for host in ("0.0.0.0", "::", "10.0.0.5"):
+        with pytest.raises(RuntimeError, match="refusing to bind"):
+            IngestionPolicy(allow_unauthenticated=True, bind_host=host).validate()
+    IngestionPolicy(allow_unauthenticated=True, bind_host="::1").validate()
