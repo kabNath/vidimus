@@ -1,4 +1,4 @@
-"""duckdb is a core dependency: the default persistent store must work after a plain `pip install vidimus`."""
+"""duckdb is a core dependency: the default persistent store must work after a plain `pip install vidimus-audit`."""
 
 from __future__ import annotations
 

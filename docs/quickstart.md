@@ -21,7 +21,7 @@ No API keys, no external services, no blockchain. This tutorial runs entirely lo
 ## Step 1 — Install
 
 ```bash
-pip install vidimus
+pip install vidimus-audit
 ```
 
 Verify the install:

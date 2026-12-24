@@ -17,7 +17,7 @@ This file shows the integration pattern with concrete code, gracefully
 falling back to a clear message if Opik is not installed.
 
 Setup:
-    pip install vidimus opik
+    pip install vidimus-audit opik
 
     # Configure Opik (one of):
     #   - Cloud:     opik configure --api-key <your-key>

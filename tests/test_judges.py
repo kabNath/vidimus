@@ -111,7 +111,7 @@ class TestOpenAIJudge:
     def test_import_error_message(self):
         """If openai is not installed, constructor raises a helpful ImportError."""
         with patch.dict("sys.modules", {"openai": None}):
-            with pytest.raises(ImportError, match="vidimus\\[openai\\]"):
+            with pytest.raises(ImportError, match="vidimus-audit\\[openai\\]"):
                 OpenAIJudge()
 
     def test_score_success(self):
@@ -161,7 +161,7 @@ class TestOpenAIJudge:
 class TestAnthropicJudge:
     def test_import_error_message(self):
         with patch.dict("sys.modules", {"anthropic": None}):
-            with pytest.raises(ImportError, match="vidimus\\[anthropic\\]"):
+            with pytest.raises(ImportError, match="vidimus-audit\\[anthropic\\]"):
                 AnthropicJudge()
 
     def test_score_success(self):

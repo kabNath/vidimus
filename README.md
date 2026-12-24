@@ -6,7 +6,7 @@
 
 *Verifiable, auditable, cryptographically attested LLM and agent behavior for safety-critical, industrial, and research deployments where AI decisions must be reviewable after the fact.*
 
-[![Version](https://img.shields.io/badge/version-0.1.0a3-blue)](https://github.com/kabNath/vidimus/releases)
+[![Version](https://img.shields.io/badge/version-0.1.0a4-blue)](https://github.com/kabNath/vidimus/releases)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![License](https://img.shields.io/badge/license-Apache%202.0-green)](LICENSE)
 [![Build](https://github.com/kabNath/vidimus/actions/workflows/ci.yml/badge.svg)](https://github.com/kabNath/vidimus/actions)
@@ -41,8 +41,13 @@ Drop it in next to your existing observability tool in three lines, or run it st
 ## Quick start
 
 ```bash
-pip install vidimus
+pip install vidimus-audit
 ```
+
+> The distribution on PyPI is **[`vidimus-audit`](https://pypi.org/project/vidimus-audit/)**.
+> The bare name `vidimus` there belongs to an unrelated project, so `pip install vidimus`
+> installs something else. The import package and the CLI are unchanged: `import vidimus`
+> and `vidimus …`.
 
 ```python
 import vidimus
@@ -92,7 +97,7 @@ This is the real output of a run on 40 traces scored by three stub judges (value
 | signature, key/fingerprint, metric intervals | always |
 | `issuer pinned: yes` | with `--trusted-key` / `--trusted-keys-file`; otherwise a warning says the signature proves integrity, not identity |
 | `traces check : Merkle root matches N traces` | with `--traces <export>`; otherwise `not checked (pass --traces)` |
-| `on-chain` | with `--check-anchor --rpc-url <url>` (needs `pip install vidimus[onchain]`) when the report has an anchor; otherwise `not checked (pass --check-anchor)`, or `none in report` |
+| `on-chain` | with `--check-anchor --rpc-url <url>` (needs `pip install vidimus-audit[onchain]`) when the report has an anchor; otherwise `not checked (pass --check-anchor)`, or `none in report` |
 
 That's it. You now have a portable, cryptographically verifiable artifact of your agent's behavior.
 
