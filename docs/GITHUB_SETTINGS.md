@@ -85,7 +85,7 @@ Two rulesets (*New tag ruleset*, target pattern `v*`, **Active**), because a byp
 | Environment | Required reviewer | Administrator bypass | Deployment branches and tags |
 |---|---|---|---|
 | `pypi` | the maintainer | **off** | the tag of the release being published only (`v0.1.0a4` today) |
-| `testpypi` | the maintainer | **off** | – |
+| `testpypi` | the maintainer | **off** | branch `main` only |
 
 For a later release, replace the allowed tag; do not widen it to `v*`. Approving one's own deployment is a deliberate pause before an irreversible step, **not a second person's review**.
 

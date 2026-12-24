@@ -140,12 +140,14 @@ def test_baseline_is_full_shas() -> None:
 class Repo:
     def __init__(self, path: Path) -> None:
         self.path = path
+        self.config = path.parent / f"{path.name}.gitconfig"  # empty: not the developer's own
+        self.config.touch()
         self.git("init", "-q", "-b", "main")
 
     def git(self, *args: str) -> str:
         env = {
             **{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
-            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_GLOBAL": str(self.config),
             "GIT_CONFIG_NOSYSTEM": "1",
             **{f"GIT_{r}_NAME": ANN[0] for r in ("AUTHOR", "COMMITTER")},
             **{f"GIT_{r}_EMAIL": ANN[1] for r in ("AUTHOR", "COMMITTER")},
