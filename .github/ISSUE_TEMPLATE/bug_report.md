@@ -39,4 +39,4 @@ Anything else that helps us reproduce or understand the issue: logs, config file
 
 ## Security-relevant?
 
-If this bug has security implications (signature forgery, key disclosure, hash collision, etc.), **stop here** and email security@vidimus.ai instead of filing this issue publicly. See [SECURITY.md](../../SECURITY.md).
+If this bug has security implications (signature forgery, key disclosure, hash collision, etc.), **stop here** and [report it privately](https://github.com/kabNath/vidimus/security/advisories/new) instead of filing this issue publicly. See [SECURITY.md](https://github.com/kabNath/vidimus/blob/main/SECURITY.md).

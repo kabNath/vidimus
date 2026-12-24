@@ -31,4 +31,4 @@ What workarounds you've tried or other approaches you considered, and why they f
 
 ## Are you willing to contribute the implementation?
 
-If yes, please open a discussion before starting the PR (see [CONTRIBUTING.md](../../CONTRIBUTING.md)).
+If yes, please wait for an answer on this issue before starting the PR (see [CONTRIBUTING.md](https://github.com/kabNath/vidimus/blob/main/CONTRIBUTING.md)).
