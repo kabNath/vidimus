@@ -17,12 +17,12 @@ It predates the policy and does not meet all of it:
 | Requirement | Pull request #6 |
 |---|---|
 | One dedicated pull request per cryptographic change | **Not met.** It mixes manifests and trust code with service, metrics, neurosymbolic and research code. It is not split, because its commit SHAs are cited by research receipts and another repository. |
-| DCO sign-off | **Not met** by its 40 non-merge commits up to `f75710f`, which are out of scope of the check. 39 of them have an AI tool as recorded author. Later commits are in scope. |
-| Test vectors, negative tests, rejection of altered data | Present: `tests/test_manifest.py`, `tests/test_trust.py`, `tests/test_payload_characterisation.py`. |
+| DCO sign-off | **Not met** by its 40 non-merge commits up to `f75710f`, which are out of scope of the check. 39 of them have an AI tool as recorded author. Later commits, starting with the corrections to `reconcile()`, are in scope and need the maintainer's own sign-off. |
+| Test vectors, negative tests, rejection of altered data | Present: `tests/test_manifest.py`, `tests/test_trust.py`, `tests/test_payload_characterisation.py`, and vectors in `verifier/examples/manifests.json`. |
 | Reference vectors unchanged | Met: no existing vector was modified. |
-| Independent verifier | Passes, but it checks attestations. **It does not read run manifests or trust lists**, so the new formats have no second implementation. |
-| Changelog entry | To be added before the merge. |
-| 24-hour delay | Applied voluntarily. The last commit touching `src/vidimus/audit/` is `472642f`, 24 December 2026 01:31 (UTC+8). |
+| Independent verifier | Passes, and implements the reconciliation of run manifests. **It does not evaluate expiry, revocation or time proofs.** |
+| Changelog entry | Present. |
+| 24-hour delay | Applies. It restarts at the last substantial cryptographic commit: the corrections to `vidimus.audit.manifest` and `vidimus.audit.trust` that follow `f75710f`. |
 | Review status | **Not independently reviewed.** |
 
 Its description and changelog entry are prepared in [pull-requests/0006-run-manifest.md](pull-requests/0006-run-manifest.md).
