@@ -40,7 +40,7 @@
 <body>
 <main>
   <h1>Vidimus attestation verifier</h1>
-  <p class="lead">Verifies a Vidimus batch attestation (<code>vidimus.attestation.v1</code>) or a per-verdict attestation exported by the conformance app (<code>vidimus-svc.verdict-attestation.v1</code>). Runs entirely in this page: no server, no network, nothing leaves your browser. It reports what was
+  <p class="lead">Verifies a Vidimus batch attestation (<code>vidimus.attestation.v1</code>) or a per-verdict attestation exported by the conformance app (<code>vidimus-svc.verdict-attestation.v1</code>), or the two manifests of a run, as <code>{"expected": …, "completion": …}</code>. Runs entirely in this page: no server, no network, nothing leaves your browser. It reports what was
   checked and, just as clearly, what was <b>not</b> checked.</p>
 
   <section>
@@ -284,7 +284,124 @@ const VidimusVerifier = (() => {
     return { checks, ok, engine, payloadHash: hash, pinned, kind: "verdict" };
   }
 
-  return { canonicalize, verifyAttestation, verifyVerdictAttestation, VERDICT_TYPE, verifyEd25519, verifyEmbedded, fmtNumber, hex, unhex, NOT_PINNED };
+  // ---- run manifests: what a run committed to, and what it reported -----------------------------------------
+  // A second implementation of vidimus.audit.manifest.reconcile, written against the same test vectors
+  // (examples/manifests.json). It does not evaluate key expiry, revocation or time proofs.
+  const EXPECTED = "vidimus.run-manifest.expected.v1", COMPLETION = "vidimus.run-manifest.completion.v1";
+  const SIGNATURE_BLOCK = ["key_id", "issued_at", "content_hash", "signature", "public_key"];
+  const BINDING = ["run_id", "org_id_sha256", "source_document_sha256", "spec_id", "spec_version", "spec_release"];
+  const FIELDS = {
+    [EXPECTED]: [...SIGNATURE_BLOCK, ...BINDING, "schema_version", "extractor_version", "extractor_config_sha256", "expected_count", "expected_ids", "expected_digest", "created_at"],
+    [COMPLETION]: [...SIGNATURE_BLOCK, ...BINDING, "schema_version", "expected_manifest_sha256", "verdict_ids", "verdict_count", "committed_count", "abstention_count", "merkle_root", "merkle_scheme",
+      "calibration_version", "model_ids", "guard_config", "started_at", "completed_at", "status"],
+  };
+  const isCount = (n) => Number.isInteger(n) && n >= 0;
+  const isIds = (v) => Array.isArray(v) && v.every((i) => typeof i === "string");
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const sha256Text = async (crypto, s) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(s))));
+
+  function formatIssues(m, type) {
+    if (!m || typeof m !== "object" || m.schema_version !== type) return [`not a ${type}`];
+    const out = FIELDS[type].filter((k) => !own(m, k)).map((k) => `missing field ${k}`);
+    // A field nobody declared is not something the signature check may silently skip.
+    out.push(...Object.keys(m).filter((k) => !FIELDS[type].includes(k)).map((k) => `unknown field ${k}`));
+    const counts = type === EXPECTED ? ["expected_count"] : ["verdict_count", "committed_count", "abstention_count"];
+    out.push(...counts.filter((k) => !isCount(m[k])).map((k) => `${k} is not a count`));
+    const ids = type === EXPECTED ? "expected_ids" : "verdict_ids";
+    if (!isIds(m[ids])) out.push(`${ids} is not a list of identifiers`);
+    return out;
+  }
+
+  // Whole seconds since the epoch, or null. Same rule as vidimus.audit.trust.parse_time.
+  function seconds(s) {
+    if (typeof s !== "string") return null;
+    const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(s);
+    const t = m ? Date.parse(m[1] + m[2]) : NaN;
+    return Number.isNaN(t) ? null : t / 1000;
+  }
+
+  async function signatureIssues(crypto, m, engine) {
+    const signed = { ...m }; for (const k of ["content_hash", "signature", "public_key"]) delete signed[k];
+    const issues = [];
+    if (await sha256Text(crypto, canonicalize(signed)) !== m.content_hash) issues.push("the content was altered after signing");
+    try {
+      const pk = unhex(m.public_key); if (pk.length !== 32) throw new Error("public key must be 32 bytes");
+      if (hex(new Uint8Array(await crypto.subtle.digest("SHA-256", pk))) !== m.key_id) issues.push("key_id is not the fingerprint of public_key");
+      if (!(await verifyEd25519(crypto, pk, unhex(m.signature), enc.encode(m.content_hash), engine)).ok) issues.push("the Ed25519 signature does not verify");
+    } catch (e) { issues.push("could not verify: " + e.message); }
+    return issues;
+  }
+
+  async function verifyManifests(crypto, doc, opts = {}) {
+    const checks = []; const add = (id, label, status, detail) => checks.push({ id, label, status, detail });
+    const test = (id, label, issues, good) => add(id, label, issues.length ? FAIL : PASS, issues.length ? issues.join("; ") : good);
+    const done = (execution) => {
+      const evidenceComplete = checks.every((c) => c.status === PASS);
+      const pinned = checks.some((c) => c.id === "signer_trust" && c.status === PASS);
+      return { checks, ok: !checks.some((c) => c.status === FAIL), kind: "manifests", engine: null, pinned, evidenceComplete, execution, complete: evidenceComplete && execution.succeeded };
+    };
+    const e = doc && doc.expected, c = doc && doc.completion;
+    const format = [...formatIssues(e, EXPECTED).map((i) => "expected: " + i), ...formatIssues(c, COMPLETION).map((i) => "completion: " + i)];
+    test("format", "Format", format, "an expected and a completion manifest");
+    if (format.length) return done({ status: null, succeeded: false });
+
+    const engine = opts.engine || "auto", pair = [["expected", e], ["completion", c]];
+    const sig = []; for (const [n, m] of pair) sig.push(...(await signatureIssues(crypto, m, engine)).map((i) => `${n}: ${i}`));
+    test("signatures", "Signatures", sig, "both manifests are unmodified under the key each one names");
+
+    // null = no list given; an empty list trusts nobody.
+    const trusted = opts.trustedKeys == null ? null : opts.trustedKeys.map((k) => k.trim().toLowerCase());
+    if (trusted === null) add("signer_trust", "Signers trusted", NC, NOT_PINNED);
+    else test("signer_trust", "Signers trusted", pair.filter(([, m]) => !trusted.includes(m.key_id) && !trusted.includes(String(m.public_key).toLowerCase())).map(([n, m]) => `${n}: signer ${m.key_id} is not among the trusted keys you provided`),
+      "both signers match a trusted key you provided; expiry and revocation were not evaluated");
+
+    const bind = BINDING.filter((f) => e[f] !== c[f]).map((f) => `${f} differs`);
+    if (await sha256Text(crypto, canonicalize(e)) !== c.expected_manifest_sha256) bind.unshift("the completion refers to another expected manifest");
+    test("manifest_binding", "Both describe the same run", bind, "run, tenant, document and specification agree, and the hash reference matches");
+
+    const order = [["created", e.created_at], ["committed", e.issued_at], ["started", c.started_at], ["completed", c.completed_at], ["signed", c.issued_at]].map(([n, v]) => [n, v, seconds(v)]);
+    const time = order.filter(([, , t]) => t === null).map(([n, v]) => `${n}: ${JSON.stringify(v)} is not an RFC 3339 date`);
+    const known = order.filter(([, , t]) => t !== null);
+    for (let i = 1; i < known.length; i++) if (known[i - 1][2] > known[i][2] + (opts.maxClockSkewSeconds || 0)) time.push(`${known[i - 1][0]} (${known[i - 1][1]}) is after ${known[i][0]} (${known[i][1]})`);
+    test("chronology", "Declared dates are in order", time, "these dates are the signer's word: they are not proof that the commitment came first");
+
+    const want = e.expected_ids, got = c.verdict_ids, wantSet = new Set(want), gotSet = new Set(got);
+    test("cardinality", "Number of verdicts", got.length === want.length && want.length === e.expected_count && c.verdict_count === e.expected_count ? [] : [`expected ${e.expected_count}, declared ${c.verdict_count}, present ${got.length}`], `${got.length} of ${e.expected_count}`);
+
+    const count = [];
+    if (c.committed_count !== e.expected_count) count.push(`committed_count is ${c.committed_count}, the expected manifest commits to ${e.expected_count}`);
+    if (c.abstention_count > c.verdict_count) count.push(`${c.abstention_count} abstentions for ${c.verdict_count} verdicts`);
+    if (opts.abstainedIds != null) {
+      const abstained = new Set(opts.abstainedIds);
+      if (abstained.size !== opts.abstainedIds.length) count.push("an abstention is listed more than once");
+      if (abstained.size !== c.abstention_count) count.push(`abstention_count is ${c.abstention_count}, the verdicts hold ${abstained.size}`);
+      if ([...abstained].some((i) => !gotSet.has(i))) count.push("an abstention has no verdict");
+    }
+    if (count.length || opts.abstainedIds != null) test("counters", "Declared counters", count, "committed items and abstentions agree with the verdicts");
+    else add("counters", "Declared counters", NC, `the ${c.abstention_count} declared abstention(s) were not recounted: the verdicts were not provided`);
+
+    const list = (ids) => ids.length ? [ids.slice(0, 20).join(", ") + (ids.length > 20 ? ` and ${ids.length - 20} more` : "")] : [];
+    test("no_omissions", "Nothing missing", list(want.filter((i) => !gotSet.has(i))), "every committed item has a verdict");
+    test("no_surplus", "Nothing added", list(got.filter((i) => !wantSet.has(i))), "every verdict answers a committed item");
+    test("no_duplicates", "No duplicate", list(got.filter((i, n) => got.indexOf(i) !== n)), "each item appears once");
+
+    if (opts.verdictTextHashes == null) add("identifier_integrity", "Item texts", NC, "the assessed texts were not provided");
+    else {
+      const h = opts.verdictTextHashes, bad = want.filter((i) => !own(h, i));
+      const digest = await sha256Text(crypto, canonicalize(want.map((i) => [i, own(h, i) ? h[i] : ""])));
+      test("identifier_integrity", "Item texts", bad.length || digest !== e.expected_digest ? ["an assessed text is not the one that was committed"] : [], "the assessed texts are the committed ones");
+    }
+    const a = got.filter((i) => wantSet.has(i)), b = want.filter((i) => gotSet.has(i));
+    test("ordering", "Order", a.length === b.length && a.every((i, n) => i === b[n]) ? [] : ["the verdicts are not in the committed order"], "the committed order");
+
+    if (c.merkle_scheme !== "rfc6962-v1") add("set_integrity", "Merkle root", FAIL, `unknown scheme ${JSON.stringify(c.merkle_scheme)}`);
+    else if (opts.recomputedMerkleRoot == null) add("set_integrity", "Merkle root", NC, "signed, but NOT recomputed: the verdicts were not provided");
+    else test("set_integrity", "Merkle root", opts.recomputedMerkleRoot === c.merkle_root ? [] : ["the recomputed root differs"], "the recomputed root matches");
+
+    return done({ status: c.status, succeeded: c.status === "complete" });
+  }
+
+  return { canonicalize, verifyAttestation, verifyVerdictAttestation, verifyManifests, VERDICT_TYPE, verifyEd25519, verifyEmbedded, fmtNumber, hex, unhex, NOT_PINNED };
 })();
 </script>
 
@@ -302,12 +419,15 @@ const VidimusVerifier = (() => {
     try { att = JSON.parse($("json").value); } catch (e) { return banner("fail", "Not valid JSON: " + e.message); }
     const pins = $("pins").value.split(/\s+/).filter(Boolean);
     let r;
-    try { r = att.type === VidimusVerifier.VERDICT_TYPE ? await VidimusVerifier.verifyVerdictAttestation(window.crypto, att, { trustedKeys: pins })
+    try { r = att.expected && att.completion ? await VidimusVerifier.verifyManifests(window.crypto, { expected: att.expected, completion: att.completion }, { trustedKeys: pins.length ? pins : null })
+            : att.type === VidimusVerifier.VERDICT_TYPE ? await VidimusVerifier.verifyVerdictAttestation(window.crypto, att, { trustedKeys: pins })
                                                          : await VidimusVerifier.verifyAttestation(window.crypto, att, { trustedKeys: pins }); }
     catch (e) { return banner("fail", "Verification error: " + e.message); }
     const sig = r.checks.find((c) => c.id === "signature");
-    if (!r.ok) banner("fail", "FAILED — do not trust this attestation (see failed checks).");
+    if (!r.ok) banner("fail", r.kind === "manifests" ? "FAILED — the two manifests do not account for this run (see failed checks)." : "FAILED — do not trust this attestation (see failed checks).");
+    else if (r.kind === "manifests" && !r.execution.succeeded) banner("warn", `The run declares that it did not succeed (status: ${r.execution.status}). The checks below concern the evidence, not the outcome.`);
     else if (!r.pinned) banner("warn", "Integrity verified only. The issuer's identity was NOT verified (no pinned key).");
+    else if (r.kind === "manifests") banner("warn", "No discrepancy found, but the texts, the verdicts and the Merkle root were not provided, so completeness is NOT established here.");
     else banner("pass", r.kind === "verdict" ? "Integrity and signer verified. The verdict itself and the cited clauses were not checked here." : "Integrity and issuer verified. The Merkle root and the on-chain anchor were not checked here.");
     for (const c of r.checks) {
       const li = document.createElement("li"); li.className = c.status;

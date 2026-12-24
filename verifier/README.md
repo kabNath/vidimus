@@ -12,9 +12,20 @@ metric intervals, and the pinned issuer. It shows each check as **passed / faile
 the on-chain anchor (use `vidimus verify --check-anchor`). Without a pinned key the page says the signature
 proves integrity, not identity.
 
+**Run manifests.** The page also accepts `{"expected": …, "completion": …}`, the two signed manifests of a run
+(`vidimus.audit.manifest`). It is a second implementation of `reconcile()`: signatures, binding, order of the declared
+dates, counters, omissions, additions, duplicates and order. The page does not receive the verdicts, so it reports the item
+texts, the abstentions and the Merkle root as **not checked**, and never says that a run is complete. It does not evaluate
+key expiry, revocation or time proofs: use the library for those. A failed run is shown as failed even when its evidence
+is intact. Key pinning works the same way.
+
 `examples/` — `valid.json`, `tampered.json` (headline number edited after signing: signature fails),
 `wrong-key.json` (valid signature by another key: passes unpinned, rejected when you pin `trusted-keys.txt`).
 The keys are public demo keys derived from seed strings; regenerate with `python verifier/make_examples.py`.
 
 Tests: `node verifier/test.mjs` (and `pytest tests/test_browser_verifier.py`, which also checks the page's
 canonical form against Python on random values).
+
+`examples/manifests.json` holds the test vectors for run manifests, read by both `node verifier/test.mjs` and
+`tests/test_manifest_vectors.py`; the expected outcomes are written by hand in `verifier/make_manifest_examples.py`. The
+same test compares the two implementations on 400 random runs.
