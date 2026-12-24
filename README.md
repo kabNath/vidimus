@@ -7,7 +7,7 @@
 *Verifiable, auditable, cryptographically attested LLM and agent behavior for safety-critical, industrial, and research deployments where AI decisions must be reviewable after the fact.*
 
 [![Version](https://img.shields.io/badge/version-0.1.0a4-blue)](https://github.com/kabNath/vidimus/releases)
-[![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/downloads/)
 [![License](https://img.shields.io/badge/license-Apache%202.0-green)](LICENSE)
 [![Build](https://github.com/kabNath/vidimus/actions/workflows/ci.yml/badge.svg)](https://github.com/kabNath/vidimus/actions)
 [![Docker](https://img.shields.io/badge/docker-ready-2496ed?logo=docker&logoColor=white)](#run-with-docker)
@@ -198,6 +198,8 @@ See [ROADMAP.md](ROADMAP.md) for the detailed plan.
 
 Vidimus is in **alpha**. The Python SDK surface may change before v1.0.0. The cryptographic primitives (Ed25519 signatures, RFC 6962 Merkle trees, RFC 8785 canonical JSON) are expected to stay stable, but 0.1.0a3 changed the Merkle layout (see [CHANGELOG](CHANGELOG.md)); do not assume compatibility between alpha releases. Production use is at your own risk until v1.0.
 
+Vidimus is **maintained by one person**, and its cryptographic code has **not been independently reviewed**. A green CI does not replace that review: get one before any sensitive production use. See [CONTRIBUTING.md](CONTRIBUTING.md#who-reviews-what).
+
 We are actively looking for:
 
 - Cryptography review of the attestation format
@@ -207,7 +209,7 @@ We are actively looking for:
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). For substantial contributions, please open a discussion first.
+See [CONTRIBUTING.md](CONTRIBUTING.md). For substantial contributions, please open an issue first. How to report a vulnerability: [SECURITY.md](SECURITY.md).
 
 ## License
 

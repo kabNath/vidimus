@@ -2,6 +2,8 @@
 
 This directory contains the on-chain components of Vidimus.
 
+> **Status: not validated.** The contract is not compiled, tested or analysed in CI, has no tests, has not been audited and has not been deployed by this project. The commands below are not checked either.
+
 ## VidimusAnchor.sol
 
 A minimal contract for anchoring attestation hashes on-chain. See [ARCHITECTURE.md §7](../ARCHITECTURE.md) for the rationale.
@@ -48,8 +50,8 @@ forge create VidimusAnchor.sol:VidimusAnchor \
 Before trusting a deployed contract:
 
 ```bash
-# 1. Compile locally and compute bytecode hash
-forge inspect VidimusAnchor bytecode | sha256sum
+# 1. Compile locally and hash the RUNTIME bytecode (`bytecode` alone is the creation code, which never matches a deployment)
+forge inspect VidimusAnchor deployedBytecode | sha256sum
 
 # 2. Fetch deployed bytecode and compare
 cast code <CONTRACT_ADDRESS> --rpc-url $RPC_URL | sha256sum

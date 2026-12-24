@@ -1,0 +1,25 @@
+name: DCO
+
+# Checks the form of the sign-off on the new commits of a pull request. Policy: CONTRIBUTING.md, "DCO sign-off".
+# Separate from ci.yml so that the test matrix stays exactly as it is.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  dco:
+    name: DCO sign-off
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Every new non-merge commit is signed off by a person
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/check_dco.py --base "origin/$BASE_REF" --head "$HEAD_SHA"

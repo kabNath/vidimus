@@ -4,6 +4,19 @@ All notable changes to Vidimus will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed (governance; no change to the library's behaviour)
+- The contribution policy describes the project as it is: one maintainer, no independent review of cryptographic code so far, AI assistance declared and never counted as a review. It replaces a two-maintainer approval that could not take place. Requirements for cryptographic changes are extended, with a 24-hour delay before merge.
+- Pull requests are merged with merge commits. The documentation said "squash", which was never done.
+- The DCO sign-off is checked in CI for new commits (`.github/workflows/dco.yml`). It is not retroactive; see `docs/GOVERNANCE_TRANSITION.md`.
+- Vulnerabilities are reported through GitHub's private reporting.
+- `make check` runs the same checks as CI. `make publish` and `make publish-test` no longer upload from a laptop: releases go through `release.yml` and its approval.
+- CI: the ARM64 Python 3.11 job runs on `macos-26`.
+
+### Removed
+- References to a domain, email addresses, a GitHub organisation and a Discord server that the project does not have.
+
 ## [0.1.0a4] — 2026-12-21
 
 First release published to PyPI, under the distribution name `vidimus-audit`.
