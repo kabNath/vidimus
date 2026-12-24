@@ -1,0 +1,5 @@
+# Commits that existed when the DCO check was adopted (24 December 2026). They and their ancestors are OUT OF SCOPE of the
+# check: they carry no sign-off, and nothing here claims that they satisfy the DCO policy. Read from the target branch.
+# See CONTRIBUTING.md, "DCO sign-off". This list is not meant to grow.
+7e5aaa371cac5d22879c94db81b0c88cabe8649c  # main at adoption
+f75710f4728f766de432e0bd8ab906906baf611c  # pull request #6 (feat/run-manifest) at adoption

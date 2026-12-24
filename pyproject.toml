@@ -50,6 +50,9 @@ dev = [
     "ruff>=0.4",
     "mypy>=1.8",
     "pre-commit>=3.5",
+    # `make check` builds and validates the package, as CI does
+    "build>=1.0",
+    "twine>=5.0",
     # Real LLM judge backends, available for testing without needing extras
     "openai>=1.40",
     "anthropic>=0.30",
