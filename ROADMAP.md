@@ -29,7 +29,7 @@ Tamper-evident traces, calibrated uncertainty, cryptographic attestations.
 ### v0.3 (Q3 2026)
 - ClickHouse storage tier (opt-in)
 - AWS KMS / GCP KMS / Azure Key Vault / HashiCorp Vault integrations
-- Documentation site at docs.vidimus.ai
+- Documentation site
 - Stratified sampling for judge runs (cost/confidence knob)
 - Encrypted "evidence bundle" mode for attestations that need to include trace contents
 
@@ -93,9 +93,7 @@ These hold across all modules:
 
 ## How to influence the roadmap
 
-- Open a [GitHub Discussion](https://github.com/vidimus-ai/vidimus/discussions) with your use case
-- Become a design partner: email **partners@vidimus.ai**
+- Open an [issue](https://github.com/kabNath/vidimus/issues) with your use case, including if you want to be a design partner
 - Contribute code (see [CONTRIBUTING.md](CONTRIBUTING.md))
-- Sponsor a specific feature (sustaining sponsors get priority weight on roadmap discussions)
 
 The roadmap is a plan, not a contract. Dates will slip. Priorities will shift in response to user feedback. The order of modules (A → B → C) is firm; the internal milestones are best-effort.

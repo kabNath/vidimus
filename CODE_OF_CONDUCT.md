@@ -30,11 +30,11 @@ Project maintainers are responsible for clarifying and enforcing standards of ac
 
 ## Scope
 
-This Code of Conduct applies within all community spaces (GitHub issues, pull requests, discussions, Discord, X/Twitter mentions of the project) and also applies when an individual is officially representing the community in public spaces.
+This Code of Conduct applies within all community spaces (GitHub issues, pull requests and reviews) and also applies when an individual is officially representing the community in public spaces.
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the project maintainers at **conduct@vidimus.ai**. All complaints will be reviewed and investigated promptly and fairly. All community leaders are obligated to respect the privacy and security of the reporter of any incident.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the maintainer, [@kabNath](https://github.com/kabNath). The project has no private email address: open an [issue](https://github.com/kabNath/vidimus/issues) that says only that you need a private channel, without details. If the report concerns the maintainer, or you prefer not to contact them, use [GitHub's own abuse report](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam). All complaints will be reviewed and investigated promptly and fairly. All community leaders are obligated to respect the privacy and security of the reporter of any incident.
 
 ## Enforcement Guidelines
 

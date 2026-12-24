@@ -9,7 +9,7 @@ Quick start:
     ... def my_agent(query: str) -> str:
     ...     return f"echo: {query}"
 
-For full documentation, see https://docs.vidimus.ai
+For full documentation, see https://github.com/kabNath/vidimus#readme
 """
 
 from vidimus._version import __version__
