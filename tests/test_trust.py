@@ -15,6 +15,7 @@ from vidimus.audit.trust import (
     TimestampVerifier,
     TrustedKeysError,
     VerifiedTimeProof,
+    is_verified,
     key_id_of,
     key_status_at,
     load_trusted_keys,
@@ -62,6 +63,48 @@ def test_naive_timestamps_are_refused():
 def test_a_key_that_does_not_match_its_fingerprint_is_refused():
     with pytest.raises(TrustedKeysError, match="not the fingerprint"):
         load_trusted_keys([{"key_id": "deadbeef", "public_key": "aa" * 32}])
+
+
+def test_the_fingerprint_is_the_one_the_library_gives_its_keys():
+    """key_id_of used to hash the hex text, so a trust list naming a real key
+    was refused at load time. The tests missed it because they took their key
+    ids from key_id_of itself."""
+    from vidimus.audit.keys import generate_keypair
+
+    kp = generate_keypair()
+    assert key_id_of(kp.public_key_hex) == kp.fingerprint
+    [k] = load_trusted_keys([{"key_id": kp.fingerprint, "public_key": kp.public_key_hex}])
+    assert k.key_id == kp.fingerprint
+
+
+def test_the_fingerprint_rule_is_pinned():
+    # RFC 8032, 7.1, test 1: the public key; then SHA-256 of its 32 bytes.
+    pub = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+    assert key_id_of(pub) == "21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9"
+
+
+def test_a_public_key_that_is_not_hex_is_a_trust_list_error():
+    with pytest.raises(TrustedKeysError, match="not hexadecimal"):
+        load_trusted_keys([{"key_id": "k", "public_key": "zz"}])
+
+
+@pytest.mark.parametrize(
+    "s", ["", "2026-01-01", "20260101T000000Z", "2026-01-01 00:00:00Z", "2026-01-01T00:00Z", "a"]
+)
+def test_only_rfc3339_is_accepted_on_every_python(s):
+    with pytest.raises(ValueError, match="RFC 3339"):
+        parse_time(s)
+
+
+def test_fractions_and_offsets_are_read_the_same_everywhere():
+    want = datetime(2026, 1, 1, 9, 0, 0, 120000, tzinfo=timezone.utc)
+    for s in ("2026-01-01T09:00:00.12Z", "2026-01-01T10:00:00.120000999+01:00"):
+        assert parse_time(s) == want
+
+
+def test_a_proof_without_a_timezone_is_refused():
+    with pytest.raises(ValueError, match="timezone"):
+        TimeProof(source="rfc3161", proven_at=datetime(2026, 1, 1), covers_hash=H)
 
 
 def test_a_duplicate_entry_is_refused():
@@ -402,14 +445,35 @@ def test_frozenness_does_not_stop_object_setattr():
     frozenness: it rests on `VerifiedTimeProof` being constructible only
     through `_accept`, which an implementation has to call in its own code
     after checking the proof. Code running in this process can still forge the
-    flag, and this project claims nothing stronger.
+    flag, and this project claims nothing stronger. The next test shows that
+    forging the flag alone gains nothing.
     """
     p = _proof(T0)
     object.__setattr__(p, "verified", True)
-    assert p.verified is True, (
-        "if this ever fails the bypass has been closed and the comment above, "
-        "plus the trust story in docs, should be updated"
-    )
+    assert p.verified is True
+
+
+def test_a_flag_flipped_by_object_setattr_is_not_evidence():
+    """The flag can be overwritten, so nothing decides on it. It used to: a
+    claim with the flag flipped restored a signature by a revoked key."""
+    p = _proof(T0)
+    object.__setattr__(p, "verified", True)
+    key = load_trusted_keys(
+        [
+            {
+                "key_id": "k",
+                "revoked_at": _iso(T0 + timedelta(days=10)),
+                "revocation_reason": "stolen",
+            }
+        ]
+    )[0]
+    assert not is_verified(p)
+    assert p.to_dict()["verified"] is False
+    st = key_status_at(key, T0, time_proof=p, content_hash=H)
+    assert not st.signature_acceptable
+    assert st.time_basis == "rfc3161:unverified"
+    # The same claim, checked by a verifier, does count.
+    assert key_status_at(key, T0, time_proof=_verified(T0), content_hash=H).signature_acceptable
 
 
 def test_a_proof_must_name_the_content_it_covers():

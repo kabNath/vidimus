@@ -23,11 +23,11 @@ different, wrong answers:
 
 So they are separate here:
 
-  EXPIRY is scheduled end-of-life. A signature issued inside the window stays
-  valid forever. This is the normal case and needs no incident.
+  EXPIRY is scheduled end-of-life. A signature PROVEN to predate it stays
+  valid. This is the normal case and needs no incident.
 
   REVOCATION is an incident, with `revoked_at` and a reason. A signature
-  issued BEFORE revoked_at remains valid -- the key was not compromised then,
+  PROVEN to predate revoked_at remains valid -- the key was not compromised then,
   and the record it signed still stands. A signature issued at or after it
   does not. `compromised_from` exists for the case where the compromise is
   believed to predate its discovery; it is distinct from revoked_at so that
@@ -42,10 +42,11 @@ verdict on the content.
 from __future__ import annotations
 
 import hashlib
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, TypeGuard
 
 __all__ = [
     "KeyStatus",
@@ -55,6 +56,7 @@ __all__ = [
     "TrustedKeysError",
     "VerifiedTimeProof",
     "declared_only",
+    "is_verified",
     "key_id_of",
     "key_status_at",
     "load_trusted_keys",
@@ -69,8 +71,17 @@ class TrustedKeysError(ValueError):
     the first attestation reports a key problem as a signature problem."""
 
 
+_RFC3339 = re.compile(
+    r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})?", re.ASCII
+)
+
+
 def parse_time(s: str) -> datetime:
     """Parse an RFC 3339 timestamp, normalising Z to +00:00.
+
+    The format is matched first because `datetime.fromisoformat` accepts a
+    different set of strings on Python 3.10 and 3.11: one document would then
+    be valid for one verifier and malformed for another.
 
     A naive timestamp is rejected rather than assumed to be UTC: a validity
     window compared against a local-time string is off by the offset, which is
@@ -78,23 +89,34 @@ def parse_time(s: str) -> datetime:
     """
     if not isinstance(s, str):
         raise ValueError(f"timestamp must be a string, got {type(s).__name__}")
-    dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
-    if dt.tzinfo is None:
+    m = _RFC3339.fullmatch(s)
+    if m is None:
+        raise ValueError(f"timestamp {s!r} is not RFC 3339, e.g. 2026-01-31T09:30:00Z")
+    body, fraction, zone = m.groups()
+    if zone is None:
         raise ValueError(
             f"timestamp {s!r} has no timezone. A validity window compared "
             f"against a naive timestamp is wrong by the local offset, and the "
             f"error is invisible to a test suite that runs in one timezone."
         )
+    dt = datetime.fromisoformat(
+        f"{body}.{(fraction or '0')[:6]:0<6}{'+00:00' if zone == 'Z' else zone}"
+    )
     return dt.astimezone(timezone.utc)
 
 
 def key_id_of(public_key_hex: str) -> str:
-    """The key's fingerprint: SHA-256 over its hex encoding.
+    """The key's fingerprint: SHA-256 over the 32 raw bytes of the public key.
+
+    The same rule as `vidimus.audit.keys`, attestations, manifests and the
+    independent verifier. An earlier version hashed the hex TEXT, so it
+    refused every key the library itself generates. Raises ValueError if the
+    argument is not hexadecimal.
 
     Checked against the key_id a document carries, because a document that
     names one key and ships another verifies against the one it ships.
     """
-    return hashlib.sha256(public_key_hex.encode()).hexdigest()
+    return hashlib.sha256(bytes.fromhex(public_key_hex)).hexdigest()
 
 
 _VERIFIER_TOKEN = object()
@@ -150,6 +172,8 @@ class TimeProof:
                 "genuine token for a different document would be accepted for "
                 "this one"
             )
+        if self.proven_at.tzinfo is None:
+            raise ValueError("proven_at must carry a timezone")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -157,7 +181,7 @@ class TimeProof:
             "proven_at": self.proven_at.isoformat(),
             "covers_hash": self.covers_hash,
             "reference": self.reference,
-            "verified": self.verified,
+            "verified": False,  # a constant: the attribute can be overwritten
             "detail": self.detail,
         }
 
@@ -190,6 +214,16 @@ class VerifiedTimeProof(TimeProof):
         d = super().to_dict()
         d["verified"] = True
         return d
+
+
+def is_verified(proof: TimeProof | None) -> TypeGuard[VerifiedTimeProof]:
+    """Was this proof produced by a TimestampVerifier?
+
+    Decided by the type and its token, never by the `verified` attribute:
+    `object.__setattr__` can overwrite that on a mere claim. Code running in
+    this process can still reach the token; nothing in Python prevents it.
+    """
+    return isinstance(proof, VerifiedTimeProof) and proof._token is _VERIFIER_TOKEN
 
 
 class TimestampVerifier:
@@ -299,7 +333,11 @@ def load_trusted_keys(entries: list[dict[str, Any]]) -> list[TrustedKey]:
             )
         seen.add(kid)
         pub = e.get("public_key")
-        if pub and key_id_of(pub) != kid:
+        try:
+            matches = not pub or key_id_of(pub) == kid
+        except ValueError:
+            raise TrustedKeysError(f"key {kid}: public_key is not hexadecimal") from None
+        if not matches:
             raise TrustedKeysError(f"key {kid}: key_id is not the fingerprint of public_key")
         vf = parse_time(e["valid_from"]) if e.get("valid_from") else None
         vu = parse_time(e["valid_until"]) if e.get("valid_until") else None
@@ -383,7 +421,7 @@ def key_status_at(
     bind_failure = None
     if time_proof is not None:
         proof_d = time_proof.to_dict()
-        basis = f"{time_proof.source}:{'verified' if time_proof.verified else 'unverified'}"
+        basis = f"{time_proof.source}:{'verified' if is_verified(time_proof) else 'unverified'}"
         if content_hash is None:
             bind_failure = (
                 "a time proof was supplied without the content hash to bind it "
@@ -442,7 +480,7 @@ def key_status_at(
         # Written as an explicit narrowing rather than through a boolean:
         # `time_proof` is used unguarded after this block, and a type checker
         # cannot see that through an intermediate flag.
-        if time_proof is None or bind_failure is not None or not time_proof.verified:
+        if time_proof is None or bind_failure is not None or not is_verified(time_proof):
             why = (
                 "no time proof was supplied"
                 if time_proof is None
@@ -612,7 +650,7 @@ def verify_signed_object(
                 "that key was trusted at the time the document was issued"
                 + (
                     ""
-                    if (time_proof and time_proof.verified)
+                    if is_verified(time_proof)
                     else ", on the issue time the signer DECLARED -- no independent "
                     "time proof was checked"
                 ),
