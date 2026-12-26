@@ -1,0 +1,2009 @@
+{
+ "schema": "vidimus.test-vectors.run-manifest.v1",
+ "cases": [
+  {
+   "name": "a clean run",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "f6ef422b70eaebb88dc7b169b566c9471dc5f57a20703f07644f3f84736068f3",
+    "signature": "c17c7f4285b8d563f0ba369b65fadbc56644678e64aac75c738e244c8016e8a9b9f7aea7adcdaf4e0c873da5ec1bba1219c4dd944dd0360b248733ece809960c",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e"
+   },
+   "outcome": {
+    "fails": [],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "a failed run with complete evidence",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "236efb1ef1f50cbee7b4955302635b8adc5cb36749ee35cb0c06bd953ad021f7",
+    "signature": "eab59a0f5da6b4afa0ee0190b21c81759cba7fe7a16219b42a11f9576f8d3016400e0c070c3bc5811804db76152a75b8bec900d4b37cad1294ddd05466c93b06",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "failed"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e"
+   },
+   "outcome": {
+    "fails": [],
+    "not_checked": [],
+    "succeeded": false
+   }
+  },
+  {
+   "name": "a partial run with an omission",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "bbb24ba5a310e3f14412e7307a868d589a4f4cc52162102e2b03048938041437",
+    "signature": "1094cc2bcbbfc079cffa62fccb10dbac0b2db490c1616eb5a5c791951f0ee5aab6acaa45be96d8f4f7471aa79b550dd372290a420f449867cbbee4e660c2be0f",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03"
+    ],
+    "verdict_count": 3,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "48a2a550b83f9af4a4ed05ad8571a05ba1fb0e39fe28386c3ee47184a05cb373",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "partial"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "48a2a550b83f9af4a4ed05ad8571a05ba1fb0e39fe28386c3ee47184a05cb373"
+   },
+   "outcome": {
+    "fails": [
+     "cardinality",
+     "no_omissions"
+    ],
+    "not_checked": [],
+    "succeeded": false
+   }
+  },
+  {
+   "name": "an unknown status is not a success",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "4a7e80e4677c55e455ec7dbc1b70e7905eaba0249b3482c65fe12580241373ae",
+    "signature": "e5350fea94d0569c1ec7d5cb5e2200fd9d0e20041fd0243a24ed1b9d31127e0c2033a58b015f5258d5c72ac83fdf8a8ef458f41aaccf46038771816c11c88b01",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "COMPLETE"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e"
+   },
+   "outcome": {
+    "fails": [],
+    "not_checked": [],
+    "succeeded": false
+   }
+  },
+  {
+   "name": "the commitment is dated after the run",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "7b97ea6c2de2a8b5ee07d88e9f9fc45589d2f7ebb835575684495d8d0e9a61d5",
+    "signature": "e24bcca1c19a319846f62f16934e3edf8a54cea52aa080983f6b8b7ad22c35cd63ea3b50e1b0a2d5f65101e9267f1a7673d38f0ab360ca59f1156615b52fc20f",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "aac775fc6d2b448dadd991ee761de09159de33e9237ef5a9380c6b4d4eff144d",
+    "signature": "ed966d04eeb399ed3b6d3c2f080b83ffcf2e757b04fbdedb31e584c4eaa1a331e0f3b7067af98c83008e1cf322932d1a421c9d46cd4635ea51a877d48a214b08",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "d72ee53ceb6dc70786c54b309770b1e40b0ba04fdc074b3df99850918d30bda6",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e"
+   },
+   "outcome": {
+    "fails": [
+     "chronology"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "the run ends before it starts",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "4c99888578512f4b7a3a98e2215921f95db1dfe5a5b695afa876a54f5baa1268",
+    "signature": "7efadf26e2de41c9d03c1acdf8384a6e1fba831c3ebea1cb523bada233aa07de7efc37ea899847870c2e535fed8161d4f646fd8e238939474bc4b29f4f548504",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:20:00Z",
+    "completed_at": "2026-01-05T09:10:00Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e"
+   },
+   "outcome": {
+    "fails": [
+     "chronology"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "a date without a timezone",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "66b2795d1e625e0fda7d2ccba78360018149b2c1a591d186a204090be9195a0b",
+    "signature": "df3c7a6cfb4b090c018dfc9f9efebfa9e74073c76e5d719a7d154c43b30b8c009fe10c3d3e9bea670ae187848815e09b992b5383403a0ffaceb9fce306d84f05",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e"
+   },
+   "outcome": {
+    "fails": [
+     "chronology"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "committed_count is wrong",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "82b3979bcd35b94ec986100c46f06bbaaf254369ea307795578bde0de631651b",
+    "signature": "e049c3d9ac1a702ba4130ce0abe2c3700149804d0fd410d339c6e30483225d91d6bebf847464bda9b25d670feac1cdbc63340d4fccb220d26ec16db26ffb9c0c",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 99,
+    "abstention_count": 1,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e"
+   },
+   "outcome": {
+    "fails": [
+     "counters"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "abstention_count is wrong",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "c7d4ce4881770694fab313f1250a8d5ae6cf21f2aa67c3b3d60f8a01d79a742e",
+    "signature": "7be7b4b07b064297fd5b45bc020ca78f5166f56a82b0db194f13499899b6d2b30af4cd64d15652c5fee8357563668f546bda9bc914d2c26d663725914da58f07",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 0,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e"
+   },
+   "outcome": {
+    "fails": [
+     "counters"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "more abstentions than verdicts",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "eb148c3a7f8fc00358534f226d827c07f55e731d0fcc4d148e967318c723e7ed",
+    "signature": "dfc89ef15d9c60cb784eab583d2a1401ebd4a63bbcc3f38dea529f1be722e4ae841c8cb8fa5fd2a5db208bdeafe509c0065d14b9704b2dfb10681339444dad09",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 5,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": null,
+    "recomputed_merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e"
+   },
+   "outcome": {
+    "fails": [
+     "counters"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "an abstention without a verdict",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "9d9ed31b36c31e093180b01fb79c53189fd7190e26560eb73b4bde267849cd43",
+    "signature": "e42157b271dd2f41fe0f735f1564f77ad37e7ad41fe43734bd19a20c9677d0deeaef07e163ecf775f55d6297bba12b52bea1d6307b4ad3c0b836d26d7ad6540d",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 3,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "d0dc87d7834c3ddc6056b19ceb56a1f8503c21058ef4b647a08fc5ff0540958c",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "d0dc87d7834c3ddc6056b19ceb56a1f8503c21058ef4b647a08fc5ff0540958c"
+   },
+   "outcome": {
+    "fails": [
+     "cardinality",
+     "counters",
+     "no_omissions"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "a duplicate hides an omission",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "9437117fae69e4382f4c81572724d345538c6f973e5d7071e7da9d00d9e099cb",
+    "signature": "de5f219ab24b6859b364c5554f32da15e90007a04cff2c42cfba39031bf9cf7534eaa9e1145479cca1bd38352beba3ac12c4d3bac840b34edad740670c925a01",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R02",
+     "R03"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "0daa067a22ddda32e08cc67ce1764d22c3d960f4cec13d64c0345a6748c56d20",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "0daa067a22ddda32e08cc67ce1764d22c3d960f4cec13d64c0345a6748c56d20"
+   },
+   "outcome": {
+    "fails": [
+     "no_duplicates",
+     "no_omissions",
+     "ordering"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "a verdict nobody committed to",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "4498365ad80ee02b77f1f93469e1acdd048144c672d527670ee4572358c1bcf2",
+    "signature": "7a3fb84b24523af8d5e3c0bcc0c30bcb4ceda59a18df535b52004f2bcaa3cd575863ef4bb4348cd3bb6960a4b3bedf375b8b697e8f98193f75a1b1adb633be01",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04",
+     "R99"
+    ],
+    "verdict_count": 5,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "0fd3623876f32f8e3d09fa5097adf9c8ac0ba7bbe6963c3a84de361dd95a96cb",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "0fd3623876f32f8e3d09fa5097adf9c8ac0ba7bbe6963c3a84de361dd95a96cb"
+   },
+   "outcome": {
+    "fails": [
+     "cardinality",
+     "no_surplus"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "another order",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "82e624cae45085963d61def191f516a8217cb71e72de6b7bd4d844ac5ddce027",
+    "signature": "9c738ee6bdbfb4d8c3b50db9153832de414c4ff989852422b9d1ce715f1d9da76118c237ebc55b67cf11431c69a7a3cfa63729cbc49ebe76b2824aac0ef92b0d",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R02",
+     "R01",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "2c4a373ba821960aa43514c633b2e37cc0a943bfdeb3cc69891031c06f0d989f",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "2c4a373ba821960aa43514c633b2e37cc0a943bfdeb3cc69891031c06f0d989f"
+   },
+   "outcome": {
+    "fails": [
+     "ordering"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "another text under a kept id",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "f6ef422b70eaebb88dc7b169b566c9471dc5f57a20703f07644f3f84736068f3",
+    "signature": "c17c7f4285b8d563f0ba369b65fadbc56644678e64aac75c738e244c8016e8a9b9f7aea7adcdaf4e0c873da5ec1bba1219c4dd944dd0360b248733ece809960c",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "f41f3fa625ff120ddca7ef456bf66371ecea23c129f4e4c32367101edb516cf8",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e"
+   },
+   "outcome": {
+    "fails": [
+     "identifier_integrity"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "another Merkle root",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "f6ef422b70eaebb88dc7b169b566c9471dc5f57a20703f07644f3f84736068f3",
+    "signature": "c17c7f4285b8d563f0ba369b65fadbc56644678e64aac75c738e244c8016e8a9b9f7aea7adcdaf4e0c873da5ec1bba1219c4dd944dd0360b248733ece809960c",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "outcome": {
+    "fails": [
+     "set_integrity"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "an unknown Merkle scheme",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "86db9c489091490d24efa8caa89232b7790793f2b6a31d080402f2b0386d9ea0",
+    "signature": "3942aa087aac714122f6abe8a65b8d5967cbd5cca043d2d6904228c05175a987716cf3db37cf146bb709e15185fc795619bb2a4478f9a921e9d2a8002b789704",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "other-v9",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e"
+   },
+   "outcome": {
+    "fails": [
+     "set_integrity"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "another tenant",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "967eaa0f4d82800c021331725036a1476bb7d2024e12775a0de6590cdc7bcfec",
+    "signature": "0c6005647a5a60f89743c64be8bbd1058d5a46f79871dd3ff81741204cd668e8b5bb906867533064b8e9ee8ccce5d08917e2ff63f5d27cd232177f3fb965d503",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "86d9455df6950491e10c70b549455f685ebb1242387c8ad1f6476905867ce4c5",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e"
+   },
+   "outcome": {
+    "fails": [
+     "manifest_binding"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "another expected manifest",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "373f6e4faa51d3932f26c028800838eb30e4aa349cd59cec7085b7a569f0cb53",
+    "signature": "28fb4fb528740ec077ed22165843dc838cdbbce18b56aa105866dfbc7313f9456547777eb74e5267c913c480d944acd0e1940eeeea8de8452c5e04a5e4cbf80e",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e"
+   },
+   "outcome": {
+    "fails": [
+     "manifest_binding"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "altered after signing",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "f6ef422b70eaebb88dc7b169b566c9471dc5f57a20703f07644f3f84736068f3",
+    "signature": "c17c7f4285b8d563f0ba369b65fadbc56644678e64aac75c738e244c8016e8a9b9f7aea7adcdaf4e0c873da5ec1bba1219c4dd944dd0360b248733ece809960c",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 0,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e"
+   },
+   "outcome": {
+    "fails": [
+     "counters",
+     "signatures"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "signed by a key that is not trusted",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "adabf79c9432d62fc74b00331e95e7da0b6d1da3b7eb2657d68212850001dc3d",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "d6d6a952f610a726029ad1eb584541f9ba4c34cf434f3fff640e5e400d1ed738",
+    "signature": "629bac229ee0a3c56eeaf0747a771b04d23d7599524aea73b3011c4c0ad6bb6af8cc3633979d43397f906a5234502c505d3d82120ea6d7147cfa6e4db691cf04",
+    "public_key": "c39812d34ba7fdb0250948302cbc7feaaa48f23a0ece31b43838095d10431395",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [
+     "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa"
+    ],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e"
+   },
+   "outcome": {
+    "fails": [
+     "signer_trust"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "nobody is trusted",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "f6ef422b70eaebb88dc7b169b566c9471dc5f57a20703f07644f3f84736068f3",
+    "signature": "c17c7f4285b8d563f0ba369b65fadbc56644678e64aac75c738e244c8016e8a9b9f7aea7adcdaf4e0c873da5ec1bba1219c4dd944dd0360b248733ece809960c",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": [],
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e"
+   },
+   "outcome": {
+    "fails": [
+     "signer_trust"
+    ],
+    "not_checked": [],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "no trust list: valid signatures, unknown signer",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "f6ef422b70eaebb88dc7b169b566c9471dc5f57a20703f07644f3f84736068f3",
+    "signature": "c17c7f4285b8d563f0ba369b65fadbc56644678e64aac75c738e244c8016e8a9b9f7aea7adcdaf4e0c873da5ec1bba1219c4dd944dd0360b248733ece809960c",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": null,
+    "verdict_text_hashes": {
+     "R01": "0b64c28f648490a29222a5c0d9292f1b7f16e03cf1c9e6beceea0dd55cc77fa3",
+     "R02": "d8945d3835e680a592c344fb9e9333e523215d5011d8267f12634e8c800b1a12",
+     "R03": "1b96f18490486cd7097d7190f9f21e1c03546f0a51cc8e15923976ce08644d78",
+     "Ré-04": "1e399fc12bd8e15898f8a4d48b88f3466fb1891c109ef0a11da16aad186951d8"
+    },
+    "abstained_ids": [
+     "R02"
+    ],
+    "recomputed_merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e"
+   },
+   "outcome": {
+    "fails": [],
+    "not_checked": [
+     "signer_trust"
+    ],
+    "succeeded": true
+   }
+  },
+  {
+   "name": "nothing supplied",
+   "expected": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:00:00Z",
+    "content_hash": "9d895a05d6205506bb7ac8e536716706a11a29cb844e15eda0d44f6cb8e56a85",
+    "signature": "51eb28cee93d84b2ffcb9bf5493c5e9eee94e1c45ea71244e24641d5d30e4bdcc7df11ca4eb8f87c12089a99e5f81f376f80437a8aad06702e0cf52eb509520b",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.expected.v1",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "extractor_version": "1",
+    "extractor_config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "expected_count": 4,
+    "expected_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "expected_digest": "4cb63a9f3386c6da1ff15aa1c67adccb80b7b89455bcf8c81f755a2a8c0cd157",
+    "created_at": "2026-01-05T09:00:00Z"
+   },
+   "completion": {
+    "key_id": "336cfbfa53402d018b7281626d4e5b7c86c3598cdb7034a018ddca225d37fefa",
+    "issued_at": "2026-01-05T09:30:00Z",
+    "content_hash": "f6ef422b70eaebb88dc7b169b566c9471dc5f57a20703f07644f3f84736068f3",
+    "signature": "c17c7f4285b8d563f0ba369b65fadbc56644678e64aac75c738e244c8016e8a9b9f7aea7adcdaf4e0c873da5ec1bba1219c4dd944dd0360b248733ece809960c",
+    "public_key": "6032c13c70c3e948e877260ead086ccdc919ac815775ebbecc57096968e8dfd9",
+    "schema_version": "vidimus.run-manifest.completion.v1",
+    "expected_manifest_sha256": "997f35aac6c2f3e2f40202c25da3c77a379556c7aef4a4556996dacb33855ff3",
+    "run_id": "run-1",
+    "org_id_sha256": "e87cb45c05ad389d58904ea398345c24b50f46c15d412d0f671e66b766247d39",
+    "source_document_sha256": "139d544b821b13ebea14f1b0fe18577222e415c2966e3a3511c4196055232202",
+    "spec_id": "TS 38.331",
+    "spec_version": "18.3.0",
+    "spec_release": "Rel-18",
+    "verdict_ids": [
+     "R01",
+     "R02",
+     "R03",
+     "Ré-04"
+    ],
+    "verdict_count": 4,
+    "committed_count": 4,
+    "abstention_count": 1,
+    "merkle_root": "703234f58e52f5530ebfa9701c0a24841fd2d51618eca37a9535915a3488262e",
+    "merkle_scheme": "rfc6962-v1",
+    "calibration_version": "v1",
+    "model_ids": {
+     "assessor": "a"
+    },
+    "guard_config": {},
+    "started_at": "2026-01-05T09:00:05.250Z",
+    "completed_at": "2026-01-05T09:30:00.900Z",
+    "status": "complete"
+   },
+   "inputs": {
+    "trusted_key_ids": null,
+    "verdict_text_hashes": null,
+    "abstained_ids": null,
+    "recomputed_merkle_root": null
+   },
+   "outcome": {
+    "fails": [],
+    "not_checked": [
+     "counters",
+     "identifier_integrity",
+     "set_integrity",
+     "signer_trust"
+    ],
+    "succeeded": true
+   }
+  }
+ ]
+}

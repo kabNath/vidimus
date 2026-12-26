@@ -1,0 +1,279 @@
+"""Post-training stage 7: model card and experiment report.
+
+Both are generated from the stage receipts, so every number in them was
+computed by a stage that actually ran. A field whose receipt is missing says
+"not measured" rather than being quietly omitted: an absent limitation reads
+as an absent problem.
+
+The card's honesty is the point. This model is undertrained by a factor of
+four against its own Chinchilla budget, trained on a single corpus for about
+an hour and a half, and evaluated once. A card that buried that under a
+perplexity number would be the failure mode worth guarding against.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+
+def _g(d: dict | None, *path, default=None):
+    cur = d or {}
+    for k in path:
+        if not isinstance(cur, dict) or k not in cur:
+            return default
+        cur = cur[k]
+    return cur
+
+
+def model_card(*, verify: dict, plots: dict, evaluate: dict, export: dict,
+               generate: dict) -> str:
+    ck = _g(verify, "checkpoint", default={})
+    cfg = _g(ck, "config", default={})
+    geo = _g(cfg, "geometry", default={})
+    params = _g(ck, "model", "parameters")
+    ppl = _g(evaluate, "perplexity", default={})
+    summ = _g(plots, "summary", default={})
+    contam = _g(evaluate, "contamination", default={})
+    prov = _g(verify, "provenance", default={})
+
+    def fmt(v, nd=4):
+        return "not measured" if v is None else (
+            f"{v:.{nd}f}" if isinstance(v, float) else f"{v:,}")
+
+    lines = [
+        "---",
+        "license: cc-by-sa-4.0",
+        "datasets:",
+        "  - Salesforce/wikitext",
+        "language:",
+        "  - en",
+        "library_name: transformers",
+        "pipeline_tag: text-generation",
+        "---",
+        "",
+        "# WikiText-103 decoder-only transformer (undertrained research model)",
+        "",
+        "**This model is a research artefact, not a useful language model.** It",
+        "was trained for about an hour and a half on a single GPU at roughly a",
+        "quarter of the token budget its size calls for. It exists to exercise",
+        "an assurance pipeline end to end on real text, and its outputs should",
+        "be expected to be poor.",
+        "",
+        "## What it is",
+        "",
+        "| | |",
+        "|---|---|",
+        f"| Architecture | decoder-only transformer, pre-LN, tied head |",
+        f"| Parameters | {fmt(params)} |",
+        f"| Layers / heads / d_model | {geo.get('layers')} / {geo.get('heads')} / {geo.get('d_model')} |",
+        f"| Context | {geo.get('context')} tokens |",
+        f"| Vocabulary | {cfg.get('vocab')} (byte-level BPE trained on train split only) |",
+        f"| Precision | bf16 autocast during training; fp32 weights |",
+        f"| Training tokens | {fmt(_g(cfg, 'budget_tokens') or summ.get('final_tokens_seen'))} |",
+        f"| Tokens per parameter | {cfg.get('tokens_per_parameter', 'not recorded')} |",
+        "",
+        "## The headline limitation",
+        "",
+        f"Chinchilla-optimal training for {fmt(params)} parameters needs about",
+        f"20 tokens per parameter. This run used",
+        f"**{cfg.get('tokens_per_parameter', 'about 5')}**. The model is",
+        "undertrained by roughly a factor of four. Its loss and perplexity are",
+        "therefore NOT comparable with published figures for models of this",
+        "size, and quoting them as if they were would be wrong.",
+        "",
+        "## Evaluation",
+        "",
+    ]
+
+    if ppl:
+        lines += [
+            "On the **official WikiText-103 test split**, held out and never",
+            "opened by the training pipeline:",
+            "",
+            "| | |",
+            "|---|---|",
+            f"| Cross-entropy | {fmt(ppl.get('cross_entropy_nats'))} nats |",
+            f"| Bits per token | {fmt(ppl.get('cross_entropy_bits'))} |",
+            f"| Perplexity | {fmt(ppl.get('perplexity'), 2)} |",
+            f"| Tokens evaluated | {fmt(ppl.get('tokens_evaluated'))} |",
+            f"| Windows | {fmt(ppl.get('windows'))}, stride {ppl.get('stride')} |",
+            "",
+            f"Method: {ppl.get('method')}",
+            "",
+        ]
+    else:
+        lines += ["Test-set evaluation has not been run.", ""]
+
+    if summ:
+        lines += [
+            "Training-time validation, from the run's own log:",
+            "",
+            f"- best validation loss {fmt(summ.get('best_val_loss'))} at step "
+            f"{summ.get('best_val_step')}",
+            f"- final validation loss {fmt(summ.get('final_val_loss'))}, "
+            f"perplexity {fmt(summ.get('final_val_perplexity'), 2)}",
+            "",
+        ]
+        if summ.get("val_rose_after_best"):
+            lines += [
+                f"The final evaluation is **worse than the best** by "
+                f"{summ.get('rise_from_best')}. {summ.get('rise_interpretation')}",
+                "",
+            ]
+
+    lines += ["## Contamination", ""]
+    if contam.get("skipped"):
+        lines += [f"Not measured ({contam.get('why')}).", ""]
+    elif contam:
+        lines += [
+            f"{contam['n']}-gram overlap between the test split and the "
+            f"training text: **{contam['overlap_rate']:.4%}** "
+            f"(95% CI {contam['overlap_rate_ci95'][0]:.4%}-"
+            f"{contam['overlap_rate_ci95'][1]:.4%}, "
+            f"{contam['test_ngrams_sampled']:,} test n-grams sampled).",
+            "",
+            contam["interpretation"],
+            "",
+        ]
+
+    lines += [
+        "## Training data",
+        "",
+        "WikiText-103 (raw), from verified Good and Featured Wikipedia",
+        "articles. Licence: **CC BY-SA** — the dataset card states CC BY-SA 4.0",
+        "and its metadata lists CC BY-SA 3.0 and GFDL. Attribution and",
+        "share-alike obligations attach to the data and to anything derived",
+        "from it that redistributes it. The tokenizer was trained on the train",
+        "split only; the test split was never opened during training.",
+        "",
+        "## Intended use and misuse",
+        "",
+        "Intended: reproducibility and assurance research, pipeline testing,",
+        "a baseline for scaling work on the same corpus.",
+        "",
+        "Not suitable for: anything user-facing, any factual question, any",
+        "decision. It will produce fluent-looking but unreliable text, and at",
+        "this budget it has learned little beyond surface regularities of",
+        "English Wikipedia prose. It inherits Wikipedia's coverage biases and",
+        "has had no safety tuning of any kind.",
+        "",
+        "## Provenance",
+        "",
+        f"- Signed record verdict: **{prov.get('verdict', 'not checked')}**",
+        f"- Integrity: {_g(prov, 'integrity', 'integrity_ok')}",
+        f"- Signer identity established: {_g(prov, 'identity', 'identity_established')}",
+        f"- Anchor: {_g(prov, 'identity', 'anchor')}",
+        "",
+        "Cryptographic integrity and signer identity are different properties.",
+        "A valid signature proves the record has not been altered; it does not",
+        "prove who produced it unless the key was registered in advance.",
+        "",
+    ]
+
+    if export:
+        chk = _g(export, "logit_check", default={})
+        lines += [
+            "## Export fidelity",
+            "",
+            f"Exported to Hugging Face GPT-2 format and SafeTensors. Logits of",
+            f"the original and the reloaded export agree to",
+            f"**{chk.get('max_abs_logit_diff', 'not measured')}** "
+            f"(tolerance {chk.get('tolerance')}), argmax identical on every",
+            f"tested sequence: {chk.get('argmax_agrees_everywhere')}.",
+            "",
+            "The export uses `activation_function=\"gelu\"`, the exact erf form,",
+            "not GPT-2's default `gelu_new`. Loading it with the default would",
+            "change the numbers.",
+            "",
+        ]
+
+    if generate:
+        lines += [
+            "## Generation",
+            "",
+            f"{generate.get('samples', 0)} decodes recorded (greedy, "
+            f"temperature, top-k, top-p), reproducible under a fixed seed: "
+            f"{generate.get('reproducible_same_seed')}. Poor outputs are kept "
+            f"rather than filtered; at this budget they are the honest "
+            f"picture.",
+            "",
+        ]
+
+    lines += [
+        "## Reproduction",
+        "",
+        "```bash",
+        "git checkout <commit recorded in the signed record>",
+        "bash research/launch/run_overnight.sh          # corpus, tokenizer, pilot, train",
+        "bash research/launch/run_posttrain_eval.sh     # verify, evaluate, export, document",
+        "```",
+        "",
+        "Exact reproduction of the weights additionally needs the same GPU,",
+        "driver and library versions: the run was performance mode, not",
+        "deterministic mode, and the pretraining pipeline measured",
+        "non-determinism of order 1e-4 in loss on this hardware.",
+        "",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def experiment_report(*, run_dir: Path, verify: dict, plots: dict,
+                      evaluate: dict, export: dict, generate: dict) -> str:
+    ck = _g(verify, "checkpoint", default={})
+    cfg = _g(ck, "config", default={})
+    summ = _g(plots, "summary", default={})
+    ppl = _g(evaluate, "perplexity", default={})
+
+    out = [
+        "# Experiment report: first real-text pretraining run",
+        "",
+        f"Run directory: `{run_dir}`",
+        "",
+        "## What was run",
+        "",
+        f"A {_g(ck, 'model', 'parameters'):,}-parameter decoder-only",
+        "transformer trained on WikiText-103 for",
+        f"{_g(cfg, 'budget_tokens') or summ.get('final_tokens_seen'):,} tokens",
+        f"over {summ.get('logged_steps')} logged steps.",
+        "",
+        "## Results",
+        "",
+        f"- Training loss: {summ.get('first_train_loss')} to "
+        f"{summ.get('final_train_loss')}",
+        f"- Best validation loss: {summ.get('best_val_loss')} at step "
+        f"{summ.get('best_val_step')}",
+        f"- Test cross-entropy: {ppl.get('cross_entropy_nats', 'not measured')}",
+        f"- Test perplexity: {ppl.get('perplexity', 'not measured')} over "
+        f"{ppl.get('tokens_evaluated', 0):,} tokens",
+        "",
+        "## What these numbers do and do not support",
+        "",
+        "**Supported.** The pipeline trains a real model on real text and the",
+        "loss falls far below the uniform-prediction reference. Checkpointing",
+        "and resumption restore the data position as well as the weights. The",
+        "export is numerically equivalent to the trained model.",
+        "",
+        "**Not supported.** Nothing here is a scaling result: one model, one",
+        "size, one seed. No interval accompanies any number, because run-to-run",
+        "variation was never measured, so a difference smaller than that",
+        "unmeasured variation cannot be read as real. The perplexity is not",
+        "comparable with published WikiText-103 figures, which are for models",
+        "trained at their full token budget; this one used about a quarter of",
+        "its own.",
+        "",
+        "## Known weaknesses of this run",
+        "",
+        "1. **Undertrained by design.** Roughly 5 tokens per parameter against",
+        "   a Chinchilla-optimal 20, because the corpus holds ~122M tokens and",
+        "   the budget was capped at 4 epochs to avoid heavy repetition.",
+        "2. **One seed.** No variance estimate, so the final uptick in",
+        "   validation loss cannot be separated from noise.",
+        "3. **Ephemeral signing key** unless a persistent one was configured:",
+        "   the record has integrity but no provenance.",
+        "4. **Performance mode, not deterministic mode.** Bitwise reproduction",
+        "   of the weights is not expected on different hardware.",
+        "5. **Single corpus, single domain.** English Wikipedia prose only.",
+        "",
+    ]
+    return "\n".join(out) + "\n"

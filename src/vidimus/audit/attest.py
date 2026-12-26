@@ -103,9 +103,29 @@ def attest(
     if judges is None:
         judge_instances = build_judges(config.judges)
     elif isinstance(judges[0], str):
-        judge_instances = build_judges(judges)
+        # Narrowed per element rather than per list. `isinstance(judges[0], str)`
+        # narrows one element, not `judges` itself, and the mypy releases that
+        # constraints-dev.txt allows (>=1.8,<3) disagree about this: the older
+        # ones reject the unnarrowed call, the newer ones call a cast redundant.
+        # CI resolves freely inside that range, so either spelling breaks the
+        # build depending on which mypy it picks — the same class of
+        # non-deterministic typing break the constraints file was added for.
+        # Comprehensions narrow element-wise and are accepted by both.
+        names = [j for j in judges if isinstance(j, str)]
+        if len(names) != len(judges):
+            raise TypeError(
+                "judges must be all strings or all Judge instances, not a mix; "
+                "filtering silently would drop a judge from the attested set"
+            )
+        judge_instances = build_judges(names)
     else:
-        judge_instances = list(judges)
+        instances = [j for j in judges if not isinstance(j, str)]
+        if len(instances) != len(judges):
+            raise TypeError(
+                "judges must be all strings or all Judge instances, not a mix; "
+                "filtering silently would drop a judge from the attested set"
+            )
+        judge_instances = instances
 
     # Step 4–5: evaluate metrics with multi-judge agreement.
     calibrated: list[CalibratedMetric] = []

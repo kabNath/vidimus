@@ -28,6 +28,20 @@ if (process.argv.includes("--verify")) {   // node test.mjs --verify <file> [--p
   process.exit(0);
 }
 
+// Same argument names as reconcile() in Python → the same three groups of checks.
+async function manifestOutcome(k, engine) {
+  const i = k.inputs;
+  const r = await V.verifyManifests(webcrypto, k, { engine, trustedKeys: i.trusted_key_ids, verdictTextHashes: i.verdict_text_hashes, abstainedIds: i.abstained_ids, recomputedMerkleRoot: i.recomputed_merkle_root });
+  const ids = (s) => r.checks.filter((c) => c.status === s).map((c) => c.id).sort();
+  return { fails: ids("fail"), not_checked: ids("not_checked"), succeeded: r.execution.succeeded, evidence_complete: r.evidenceComplete, complete: r.complete };
+}
+
+if (process.argv.includes("--manifests")) {   // cases on stdin → their outcomes
+  const out = []; for (const k of JSON.parse(readFileSync(0, "utf8"))) out.push(await manifestOutcome(k));
+  process.stdout.write(JSON.stringify(out));
+  process.exit(0);
+}
+
 let failed = 0;
 const check = (name, ok, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : "  " + extra}`); if (!ok) failed++; };
 const load = (f) => JSON.parse(readFileSync(join(here, "examples", f), "utf8"));
@@ -115,6 +129,24 @@ for (const engine of ["webcrypto", "embedded"]) {
   check("verdict: changing the cited clause after signing is detected", !(await V.verifyVerdictAttestation(webcrypto, bad3)).ok);
   const bad4 = load("verdict-valid.json"); delete bad4.attestation.signature;
   check("verdict: a malformed file is refused, not crashed on", !(await V.verifyVerdictAttestation(webcrypto, bad4)).ok);
+}
+
+// --- run manifests: the vectors the Python library is tested with (tests/test_manifest_vectors.py)
+{
+  const { cases } = load("manifests.json");
+  for (const engine of ["webcrypto", "embedded"]) for (const k of engine === "embedded" ? cases.slice(0, 1) : cases) {
+    const got = JSON.stringify(await manifestOutcome(k, engine));
+    const o = k.outcome, clean = !o.fails.length && !o.not_checked.length;
+    check(`[${engine}] manifests: ${k.name}`, got === JSON.stringify({ ...o, evidence_complete: clean, complete: clean && o.succeeded }), got);
+  }
+  const run = (change, opts = {}) => { const d = structuredClone(cases[0]); change(d); return V.verifyManifests(webcrypto, d, opts); };
+  check("manifests: an unknown field is refused", !(await run((d) => { d.expected.approved_by = "x"; })).ok);
+  check("manifests: a missing field is refused", !(await run((d) => { delete d.completion.status; })).ok);
+  check("manifests: a count that is not a number is refused", !(await run((d) => { d.completion.verdict_count = "4"; })).ok);
+  check("manifests: malformed keys are reported, not crashed on", status(await run((d) => { d.expected.public_key = "zz"; }), "signatures") === "fail");
+  check("manifests: nothing at all is refused, not crashed on", !(await V.verifyManifests(webcrypto, {})).ok);
+  const bare = await run(() => {});
+  check("manifests: without the verdicts, completeness is not established", bare.ok && !bare.evidenceComplete && !bare.complete);
 }
 
 // --- canonicalisation spot checks (full cross-check against Python lives in tests/test_browser_verifier.py)

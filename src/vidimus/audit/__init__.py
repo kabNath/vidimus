@@ -12,15 +12,37 @@ from vidimus.audit.schemas import (
     Span,
     Trace,
 )
+from vidimus.audit.trust import (
+    KeyStatus,
+    TimeProof,
+    TimestampVerifier,
+    TrustedKey,
+    TrustedKeysError,
+    VerifiedTimeProof,
+    key_status_at,
+    load_trusted_keys,
+    verify_signed_object,
+)
+from vidimus.audit.trust import key_id_of as key_id_of
+from vidimus.audit.trust import parse_time as parse_time
 
 __all__ = [
     "Attestation",
     "CalibratedMetric",
+    "KeyStatus",
     "OnchainAnchor",
     "Span",
+    "TimeProof",
+    "TimestampVerifier",
     "Trace",
+    "TrustedKey",
+    "TrustedKeysError",
+    "VerifiedTimeProof",
     "attest",
     "audit",
+    "key_status_at",
+    "load_trusted_keys",
     "trace",
     "verify",
+    "verify_signed_object",
 ]
