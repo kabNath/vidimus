@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 - `attest()` raises `TypeError` when `judges` mixes names and `Judge` objects, instead of failing later.
 
+### Changed (experimental `research/` tree; not covered by CI, no change to the library)
+- `research/adapt/replicate.py` re-scores the B4 adapters on the CPU without opening the sealed test; `research/posttrain/check_export.py` compares a SafeTensors export with its checkpoint.
+- `research/posttrain/release.py` assembles a local model package that is marked as not authorised for publication: corrected model card with `model-index`, tokenizer and generation configuration (no `token_type_ids`), attribution, proposed licence, checksums. Nothing is published.
+
 ### Changed (governance; no change to the library's behaviour)
 - The contribution policy describes the project as it is: one maintainer, no independent review of cryptographic code so far, AI assistance declared and never counted as a review. It replaces a two-maintainer approval that could not take place. Requirements for cryptographic changes are extended, with a 24-hour delay before merge.
 - Pull requests are merged with merge commits. The documentation said "squash", which was never done.
