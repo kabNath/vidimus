@@ -309,6 +309,11 @@ def _numeric_contradictions(cs: list[NumericConstraint]) -> list[str]:
     return out
 
 
+def _head(rule: Rule) -> Literal:
+    """What a rule demands when it applies: its consequent, negated if prohibited."""
+    return -rule.consequent if rule.modality is Modality.PROHIBITED else rule.consequent
+
+
 def evaluate(spec: Spec) -> Reasoning:
     """Decide the verdict symbolically, with the reason attached."""
     trace: list[str] = []
@@ -444,7 +449,19 @@ def evaluate(spec: Spec) -> Reasoning:
         # requirement whatsoever, including ones nothing has established.
         # That was the second form of the same error: ambiguous cases scored
         # 0/4, every one a false conformant.
-        others = [c for other in spec.rules if other is not r for c in other.to_clauses()]
+        #
+        # For the same reason, no OTHER rule demanding the same thing is a
+        # premise either. A requirement stated twice -- the same SHALL in two
+        # sections, or under two different applicable conditions -- would
+        # otherwise establish itself: each copy is entailed by the other, and
+        # the verdict was CONFORMANT with the fact never declared. An
+        # obligation is not evidence that it has been met.
+        others = [
+            c
+            for other in spec.rules
+            if other is not r and _head(other) != goal
+            for c in other.to_clauses()
+        ]
         entailed = not solve([*others, Clause((-goal,))], spec.symbols(), assume=assumed)[0]
         if not entailed:
             refuted = not solve([*others, Clause((goal,))], spec.symbols(), assume=assumed)[0]

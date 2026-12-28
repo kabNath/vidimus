@@ -12,6 +12,7 @@ from vidimus.neurosym.core import (
     Clause,
     Literal,
     Modality,
+    Rule,
     Spec,
     Verdict,
     brute_force,
@@ -80,3 +81,38 @@ def test_a_prohibited_bound_takes_part_in_contradiction_detection() -> None:
     r = evaluate(spec)
     assert r.verdict is Verdict.INDETERMINATE
     assert r.contradictions
+
+
+def test_a_requirement_stated_twice_does_not_establish_itself() -> None:
+    """Found while writing the extended hand-written cases.
+
+    Nothing is declared about `x`, so whether the configuration provides it
+    is unknown and the verdict must be INDETERMINATE. Before the fix each
+    copy of the requirement was entailed by the other copy and the verdict
+    was CONFORMANT: a false conformant produced by repetition, which real
+    specifications do (the same SHALL restated in two clauses).
+    """
+    L = Literal
+    twice = Spec(rules=[Rule("R1", (), L("x")), Rule("R2", (), L("x"))])
+    r = evaluate(twice)
+    assert r.verdict is Verdict.INDETERMINATE
+    assert any("R1" in m for m in r.missing) and any("R2" in m for m in r.missing)
+
+    # The same, with a SHALL and an equivalent SHALL NOT.
+    mixed = Spec(
+        rules=[Rule("R1", (), L("x")), Rule("R2", (), L("x", True), Modality.PROHIBITED)]
+    )
+    assert evaluate(mixed).verdict is Verdict.INDETERMINATE
+
+    # The same requirement under two different conditions that both hold.
+    conditions = Spec(
+        rules=[Rule("R1", (L("a"),), L("c")), Rule("R2", (L("b"),), L("c"))],
+        facts={"a": True, "b": True},
+    )
+    assert evaluate(conditions).verdict is Verdict.INDETERMINATE
+
+    # Declaring the fact settles it, and refuting it is a violation.
+    assert evaluate(Spec(rules=twice.rules, facts={"x": True})).verdict is Verdict.CONFORMANT
+    assert evaluate(Spec(rules=twice.rules, facts={"x": False})).verdict is (
+        Verdict.NON_CONFORMANT
+    )
