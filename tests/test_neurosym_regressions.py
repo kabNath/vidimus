@@ -12,6 +12,7 @@ from vidimus.neurosym.core import (
     Clause,
     Literal,
     Modality,
+    NumericConstraint,
     Rule,
     Spec,
     Verdict,
@@ -139,3 +140,27 @@ def test_opposing_heads_under_different_premises_that_both_hold() -> None:
     assert only_p.verdict is Verdict.CONFORMANT
     only_q = evaluate(Spec(rules=rules, facts={"p": False, "q": True, "x": True}))
     assert only_q.verdict is Verdict.NON_CONFORMANT
+
+
+def test_equal_to_and_not_equal_to_the_same_value_is_a_contradiction() -> None:
+    """Found while writing the extended hand-written cases.
+
+    "x shall be exactly 5" and "x shall not be 5" admit no value at all, like
+    the benchmark's con-03 (exactly 100 and at least 200), and get the same
+    verdict: INDETERMINATE with the contradiction named. Before the fix `!=`
+    was treated as the whole real line, the contradiction went unseen, and
+    whichever value was measured was reported NON_CONFORMANT.
+    """
+    bounds = [NumericConstraint("N1", "x", "==", 5.0), NumericConstraint("N2", "x", "!=", 5.0)]
+    for measured in (5.0, 6.0):
+        r = evaluate(Spec(numeric=bounds, measurements={"x": measured}))
+        assert r.verdict is Verdict.INDETERMINATE, measured
+        assert r.contradictions
+
+    # `!=` alongside a range that is not a single point is satisfiable.
+    ok = [NumericConstraint("N1", "x", "<=", 5.0), NumericConstraint("N2", "x", "!=", 5.0)]
+    assert evaluate(Spec(numeric=ok, measurements={"x": 4.0})).verdict is Verdict.CONFORMANT
+    assert evaluate(Spec(numeric=ok, measurements={"x": 5.0})).verdict is Verdict.NON_CONFORMANT
+    # A point interval reached by <= and >= is fine without a matching !=.
+    point = [NumericConstraint("N1", "x", "<=", 5.0), NumericConstraint("N2", "x", ">=", 5.0)]
+    assert evaluate(Spec(numeric=point, measurements={"x": 5.0})).verdict is Verdict.CONFORMANT

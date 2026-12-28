@@ -301,7 +301,9 @@ def _numeric_contradictions(cs: list[NumericConstraint]) -> list[str]:
                 hi, strict_hi = b, c.op == "<"
             elif b == hi and c.op == "<":
                 strict_hi = True
-        if lo > hi or (lo == hi and (strict_lo or strict_hi)):
+        # `!=` cannot empty an interval of the reals, except a single point.
+        excluded_point = lo == hi and any(c.op == "!=" and c.value == lo for c in group)
+        if lo > hi or (lo == hi and (strict_lo or strict_hi)) or excluded_point:
             out.append(
                 f"{var}: constraints {[f'{c.op}{c.value}' for c in group]} "
                 f"cannot be satisfied together (empty interval)"
