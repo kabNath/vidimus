@@ -109,7 +109,14 @@ class Rule:
 
 @dataclass
 class NumericConstraint:
-    """`variable op value`, checked over the rationals, not by the SAT core."""
+    """`variable op value`, checked over the rationals, not by the SAT core.
+
+    `op` states the PERMITTED condition. A prohibition phrase is already
+    folded into it: `extract` turns "shall not exceed 50" into `<= 50` with
+    modality PROHIBITED. So a PROHIBITED numeric constraint is enforced
+    exactly like a MANDATORY one (see `enforced`); only RECOMMENDED and
+    OPTIONAL bounds are advisory.
+    """
 
     constraint_id: str
     variable: str
@@ -126,6 +133,11 @@ class NumericConstraint:
         "==": lambda a, b: a == b,
         "!=": lambda a, b: a != b,
     }
+
+    @property
+    def enforced(self) -> bool:
+        """True for a SHALL or SHALL NOT bound, false for SHOULD or MAY."""
+        return self.modality in (Modality.MANDATORY, Modality.PROHIBITED)
 
     def holds(self, value: float) -> bool:
         try:
@@ -274,7 +286,7 @@ def _numeric_contradictions(cs: list[NumericConstraint]) -> list[str]:
     out = []
     by_var: dict[str, list[NumericConstraint]] = {}
     for c in cs:
-        if c.modality is Modality.MANDATORY:
+        if c.enforced:
             by_var.setdefault(c.variable, []).append(c)
     for var, group in by_var.items():
         lo, hi = -math.inf, math.inf
@@ -334,7 +346,7 @@ def evaluate(spec: Spec) -> Reasoning:
     missing: list[str] = []
     for c in spec.numeric:
         if c.variable not in spec.measurements:
-            if c.modality is Modality.MANDATORY:
+            if c.enforced:
                 missing.append(f"{c.constraint_id}: no measurement for {c.variable!r}")
             continue
         if not c.holds(spec.measurements[c.variable]):
@@ -343,7 +355,7 @@ def evaluate(spec: Spec) -> Reasoning:
                 f"{spec.measurements[c.variable]} violates "
                 f"{c.op}{c.value}"
             )
-            (violated if c.modality is Modality.MANDATORY else advisory).append(msg)
+            (violated if c.enforced else advisory).append(msg)
     trace.append(f"numeric: {len(violated)} violated, {len(missing)} missing")
 
     # Two mandatory rules with the same antecedent and opposing consequents
