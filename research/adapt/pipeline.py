@@ -21,7 +21,6 @@ from pathlib import Path
 from research.safe_load import load_checkpoint
 
 WORK = Path(os.environ.get("AIB_WORK", "/mnt/d/ai-assurance-bench"))
-KEY_DIR = Path(os.environ.get("AIB_KEY_DIR", str(Path.home() / ".vidimus-keys")))
 
 
 def die(msg: str, code: int = 1):
@@ -34,76 +33,27 @@ def log(msg: str):
 
 
 # ---------------------------------------------------------------------------
-# Signing key: persistent, fingerprint committable, private half never is
+# Signing key: named by the operator, listed beforehand
 # ---------------------------------------------------------------------------
-def ensure_signing_key(key_dir: Path = KEY_DIR) -> tuple[object, dict]:
-    """Load the project signing key, creating it on first use.
+def ensure_signing_key() -> tuple[object, dict]:
+    """The project's signing key, named by AIB_SIGNING_KEY_FILE and already listed. Never a new one.
 
-    The private key lives outside the repository, mode 0600. Only the
-    fingerprint and public key go into a file meant to be committed, so a
-    record signed by this key is attributable to a commitment made in
-    advance -- which is the difference between integrity and provenance that
-    the pretraining run lacked.
+    An earlier version looked for `project1-signing.pem`, a name nothing ever writes: `save_keypair` names files by
+    fingerprint. So every call made a new key, and write_trusted_keys listed it in the same second. The five
+    listed keys came from that, and the records they signed say "registered before this record" of a registration that preceded them by nothing.
     """
-    from vidimus.audit.keys import generate_keypair, load_keypair, save_keypair
-
-    key_dir = Path(key_dir)
-    key_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    priv = key_dir / "project1-signing.pem"
-    created = False
-    if priv.exists():
-        kp = load_keypair(priv)
-    else:
-        kp = generate_keypair()
-        save_keypair(kp, key_dir)
-        created = True
-        for p in key_dir.glob("*"):
-            try:
-                os.chmod(p, 0o600)
-            except OSError:
-                pass
-        # The save may use its own names; make sure our expected path exists.
-        if not priv.exists():
-            cand = sorted(key_dir.glob("*.pem"))
-            if cand:
-                priv = cand[0]
-    try:
-        mode = oct(priv.stat().st_mode & 0o777)
-    except OSError:
-        mode = "unknown"
-    manifest = {
-        "key_id": kp.fingerprint,
-        "public_key": kp.public_key_hex,
-        "private_key_path": str(priv),
-        "private_key_mode": mode,
-        "created_this_run": created,
-        "rule": ("Commit this fingerprint file. Never commit the private key "
-                 "and never print it. A record signed by this key is "
-                 "attributable only because the fingerprint was published "
-                 "before the record existed."),
-    }
-    return kp, manifest
-
-
-def write_trusted_keys(manifest: dict, path: Path) -> Path:
-    """The anchor the post-training verifier checks against."""
-    path = Path(path)
-    entries = []
-    if path.exists():
-        try:
-            prev = json.loads(path.read_text())
-            entries = prev if isinstance(prev, list) else prev.get("keys", [])
-        except json.JSONDecodeError:
-            entries = []
-    if not any(e.get("key_id") == manifest["key_id"] for e in entries):
-        entries.append({"key_id": manifest["key_id"],
-                        "public_key": manifest["public_key"],
-                        "role": "Project 1 adaptation pipeline",
-                        "registered_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ",
-                                                        time.gmtime())})
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"keys": entries}, indent=2))
-    return path
+    from research.tracking.reattest import load_signer, read_keys
+    named = os.environ.get("AIB_SIGNING_KEY_FILE")
+    if not named:
+        die("AIB_SIGNING_KEY_FILE is not set. Name a key that is already listed in trusted-keys.json. No key is created here.")
+    trusted = WORK / "trusted-keys.json"
+    if not trusted.is_file():
+        die(f"no trusted-key list at {trusted}")
+    kp = load_signer(Path(named), trusted)
+    entry = next(k for k in read_keys(trusted) if k["key_id"] == kp.fingerprint)
+    return kp, {"key_id": kp.fingerprint, "public_key": kp.public_key_hex,
+                "key_listed_utc": entry.get("registered_utc", "not recorded"),
+                "key_listed_utc_is": "the operator's own date, not an independent proof"}
 
 
 def sign_payload(kp, body: dict) -> dict:
@@ -702,8 +652,7 @@ def cmd_rebaseline(args) -> int:
                             "that needs the paired comparison, not a baseline"],
         "issued_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
-    kp, manifest = ensure_signing_key()
-    write_trusted_keys(manifest, WORK / "trusted-keys.json")
+    kp, _ = ensure_signing_key()
     (out / "b4_baseline.json").write_text(
         json.dumps(sign_payload(kp, record), indent=2))
 
@@ -723,7 +672,6 @@ def cmd_rebaseline(args) -> int:
 def cmd_attest(args) -> int:
     out = Path(args.out)
     kp, manifest = ensure_signing_key()
-    anchor = write_trusted_keys(manifest, WORK / "trusted-keys.json")
     phases = {}
     for p in ("prepare", "b3", "b4", "b5"):
         f = out / f"{p}.json"
@@ -733,9 +681,8 @@ def cmd_attest(args) -> int:
         "schema": "vidimus.adaptation-pipeline.v1",
         "base_run": str(args.base_run),
         "phase_digests": phases,
-        "key_registered_at": str(anchor),
-        "attests": ["these phase receipts are the ones produced by this run",
-                    "the signing key was registered before this record"],
+        "signing_key": manifest,
+        "attests": ["these phase receipts are the ones produced by this run"],
         "does_not_attest": ["that any phase produced a useful model",
                             "that a blocked phase would have succeeded"],
         "issued_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -743,8 +690,8 @@ def cmd_attest(args) -> int:
     signed = sign_payload(kp, body)
     (out / "adaptation.record.signed.json").write_text(json.dumps(signed, indent=2))
     (out / "signing-key-fingerprint.json").write_text(json.dumps(
-        {k: v for k, v in manifest.items() if k != "private_key_path"}, indent=2))
-    log(f"attest OK, key {manifest['key_id'][:16]}... registered at {anchor}")
+        manifest, indent=2))
+    log(f"attest OK, key {manifest['key_id'][:16]}... listed {manifest['key_listed_utc']}")
     return 0
 
 
@@ -763,6 +710,7 @@ def cmd_all(args) -> int:
     budget = Budget(args.max_hours, WORK / "STOP")
     table = {"prepare": cmd_prepare, "b3": cmd_b3, "b4": cmd_b4,
              "b5": cmd_b5, "attest": cmd_attest}
+    ensure_signing_key()      # now, not after hours of GPU time
     start = getattr(args, "from_stage", None) or "prepare"
     if start not in ORDER:
         die(f"--from must be one of {ORDER}")

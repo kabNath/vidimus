@@ -19,7 +19,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from research.adapt.pipeline import (WORK, ensure_signing_key, load_base, log,
-                                     sign_payload, write_trusted_keys)
+                                     sign_payload)
 from research.infer.bench import sweep
 from research.infer.quantize import compare_variants
 
@@ -95,7 +95,6 @@ def cmd_quantise(args) -> int:
 def cmd_attest(args) -> int:
     out = Path(args.out)
     kp, manifest = ensure_signing_key()
-    anchor = write_trusted_keys(manifest, WORK / "trusted-keys.json")
     digests, per_receipt = {}, {}
     for name in ("b8_bench", "b8_quantise"):
         f = out / f"{name}.json"
@@ -125,9 +124,8 @@ def cmd_attest(args) -> int:
         "gpu_measured": on_gpu,
         "gpu_measured_receipts": gpu_receipts,
         "cpu_measured_receipts": cpu_receipts,
-        "key_registered_at": str(anchor),
+        "signing_key": manifest,
         "attests": ["these receipts are the ones this run produced",
-                    "the signing key was registered before this record",
                     f"the measurements were taken on {sorted(devices)}"],
         "does_not_attest": [
             "that these figures hold on any other device",
@@ -177,6 +175,8 @@ def main() -> int:
     if "quantise" in stages and not args.data_dir:
         ap.error("--data-dir is required for quantise: the quality comparison "
                  "needs validation tokens, and must not use the test set")
+    if "attest" in stages:
+        ensure_signing_key()      # before the compute stages, not after them
     for s in stages:
         rc = STAGES[s](args)
         if rc != 0:

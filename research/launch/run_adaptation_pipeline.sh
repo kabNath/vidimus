@@ -30,8 +30,8 @@
 # Environment:
 #   AIB_BASE_RUN   pretraining run dir (default: the newest)
 #   AIB_MAX_HOURS  wall-clock budget across all phases (default 6)
-#   AIB_KEY_DIR    where the private signing key lives (default ~/.vidimus-keys,
-#                  mode 0700; the key itself 0600, never committed, never printed)
+#   AIB_SIGNING_KEY_FILE  REQUIRED to attest: a private key already listed in
+#                  $AIB_WORK/trusted-keys.json. None is ever created
 
 set -euo pipefail
 

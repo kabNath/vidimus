@@ -332,7 +332,6 @@ def cmd_attest(args) -> int:
     for stage in ("verify", "evaluate", "plots", "export", "document"):
         require(run_dir, stage)
     from vidimus.audit.canonical import canonicalize
-    from vidimus.audit.keys import generate_keypair, load_keypair
     from vidimus.audit.signing import sign_hex
     import hashlib
 
@@ -341,16 +340,8 @@ def cmd_attest(args) -> int:
               for s in ("verify", "evaluate", "generate", "plots", "export",
                         "document")}
 
-    pem = os.environ.get("VIDIMUS_SIGNING_KEY_PEM")
-    if pem and Path(pem).exists():
-        kp = load_keypair(Path(pem))
-        key_source = f"persistent key from {pem}"
-    else:
-        kp = generate_keypair()
-        key_source = ("EPHEMERAL key generated in this process: the "
-                      "attestation has integrity but NO provenance. Set "
-                      "VIDIMUS_SIGNING_KEY_PEM to a persistent key and "
-                      "register its fingerprint to fix this.")
+    from research.adapt.pipeline import ensure_signing_key
+    kp, key_source = ensure_signing_key()
 
     body = {
         "schema": "vidimus.posttrain-evaluation.v1",
@@ -402,6 +393,8 @@ def _digest_stage(receipt: dict) -> dict:
 
 
 def cmd_all(args) -> int:
+    from research.adapt.pipeline import ensure_signing_key
+    ensure_signing_key()      # before the work, not after it
     for fn in (cmd_verify, cmd_evaluate, cmd_generate, cmd_plots, cmd_export,
                cmd_document, cmd_attest):
         print(f"\n{'='*70}\n{fn.__name__.replace('cmd_', '')}\n{'='*70}")

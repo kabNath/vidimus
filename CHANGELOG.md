@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 - `attest()` raises `TypeError` when `judges` mixes names and `Judge` objects, instead of failing later.
 
+### Changed (experimental `research/` tree; not covered by CI, no change to the library)
+- Research stages never create a signing key. They sign only with the key named by `AIB_SIGNING_KEY_FILE`, and only if a valid trust list names it as the one current key; each checks this before its compute stages. The false statement that the key was registered before the record is removed.
+- `research/tracking/reattest.py` prepares, signs and verifies a retrospective attestation over existing records, keeping integrity, signer identity and time apart. It never overwrites a file and never creates a key. Nothing has been signed with it.
+
 ### Changed (governance; no change to the library's behaviour)
 - The contribution policy describes the project as it is: one maintainer, no independent review of cryptographic code so far, AI assistance declared and never counted as a review. It replaces a two-maintainer approval that could not take place. Requirements for cryptographic changes are extended, with a 24-hour delay before merge.
 - Pull requests are merged with merge commits. The documentation said "squash", which was never done.
