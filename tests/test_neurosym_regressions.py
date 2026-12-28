@@ -164,3 +164,44 @@ def test_equal_to_and_not_equal_to_the_same_value_is_a_contradiction() -> None:
     # A point interval reached by <= and >= is fine without a matching !=.
     point = [NumericConstraint("N1", "x", "<=", 5.0), NumericConstraint("N2", "x", ">=", 5.0)]
     assert evaluate(Spec(numeric=point, measurements={"x": 5.0})).verdict is Verdict.CONFORMANT
+
+
+def test_a_rule_already_discharged_by_the_facts_is_not_undecided() -> None:
+    """Found while writing the extended hand-written cases.
+
+    Each rule below holds in every configuration consistent with the declared
+    facts, so it cannot make the verdict anything but CONFORMANT. Before the
+    fix any undeclared premise made the rule "undetermined" and the verdict
+    INDETERMINATE: an over-refusal, the opposite of the false conformant but
+    still a wrong answer the module claims not to give.
+    """
+    cases = {
+        # One conjunct is false: A ∧ B is false whatever B is.
+        "false conjunct": Spec(
+            rules=[Rule("R1", (Literal("A"), Literal("B")), Literal("C"))], facts={"A": False}
+        ),
+        # The consequent is declared: A → X holds whatever A is.
+        "consequent declared": Spec(
+            rules=[Rule("R1", (Literal("A"),), Literal("X"))], facts={"X": True}
+        ),
+        # A prohibition respected: nothing is sent, roaming or not.
+        "prohibition respected": Spec(
+            rules=[Rule("R1", (Literal("roaming"),), Literal("sent"), Modality.PROHIBITED)],
+            facts={"sent": False},
+        ),
+        # A ∧ ¬A never holds.
+        "impossible condition": Spec(
+            rules=[Rule("R1", (Literal("A"), Literal("A", True)), Literal("X"))],
+            facts={"X": False},
+        ),
+        # X → X is a tautology.
+        "self-implying": Spec(rules=[Rule("R1", (Literal("X"),), Literal("X"))]),
+    }
+    for name, spec in cases.items():
+        r = evaluate(spec)
+        assert r.verdict is Verdict.CONFORMANT, (name, r.missing)
+
+    # Not discharged: the premise is unknown and the consequent is false, so
+    # the answer depends on the premise.
+    open_case = Spec(rules=[Rule("R1", (Literal("A"),), Literal("X"))], facts={"X": False})
+    assert evaluate(open_case).verdict is Verdict.INDETERMINATE

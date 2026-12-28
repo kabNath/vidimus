@@ -436,6 +436,18 @@ def evaluate(spec: Spec) -> Reasoning:
         if r.modality not in (Modality.MANDATORY, Modality.PROHIBITED):
             continue
         goal = -r.consequent if r.modality is Modality.PROHIBITED else r.consequent
+        # DISCHARGED: the rule holds in every configuration consistent with
+        # the declared facts -- a premise is declared false, the consequent
+        # is declared to hold, or the condition can never hold (A ∧ ¬A) or
+        # contains the consequent (X → X). Formally, the declared facts with
+        # the whole condition and ¬goal are unsatisfiable. Only declared
+        # facts are used, never another rule, so no obligation counts as
+        # evidence. Checking this before the undeclared premises matters: a
+        # rule with a false premise used to be reported as undecided merely
+        # because ANOTHER of its premises was unknown.
+        violation = [Clause((lit,)) for lit in (*r.antecedent, -goal)]
+        if not solve(violation, spec.symbols(), assume=dict(spec.facts))[0]:
+            continue
         ante_unknown = [a.name for a in r.antecedent if a.name not in spec.facts]
         if ante_unknown:
             missing.append(
@@ -444,8 +456,8 @@ def evaluate(spec: Spec) -> Reasoning:
                 f"is discharged"
             )
             continue
-        if not all(spec.facts.get(a.name) == (not a.negated) for a in r.antecedent):
-            continue  # antecedent false: vacuously met
+        # Every premise is declared and none is false (that case was
+        # discharged above), so the rule applies.
         # The rule under test is excluded from the premises. Including it
         # would make every requirement entail itself -- the rule says X, so
         # X follows -- and the verdict would be CONFORMANT for any
