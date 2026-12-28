@@ -116,3 +116,26 @@ def test_a_requirement_stated_twice_does_not_establish_itself() -> None:
     assert evaluate(Spec(rules=twice.rules, facts={"x": False})).verdict is (
         Verdict.NON_CONFORMANT
     )
+
+
+def test_opposing_heads_under_different_premises_that_both_hold() -> None:
+    """Found while writing the extended hand-written cases.
+
+    "If p, x is required. If q, x is prohibited. p and q hold." No
+    configuration with p and q can comply, which is the situation of the
+    benchmark's con-04 (same antecedent, opposing consequents) and gets the
+    same verdict: INDETERMINATE, with the contradiction named. Before the fix
+    only identical antecedent sets were compared, and this shape came back
+    NON_CONFORMANT, blaming the configuration for a defect of the text.
+    """
+    L = Literal
+    rules = [Rule("R1", (L("p"),), L("x")), Rule("R2", (L("q"),), L("x"), Modality.PROHIBITED)]
+    r = evaluate(Spec(rules=rules, facts={"p": True, "q": True, "x": True}))
+    assert r.verdict is Verdict.INDETERMINATE
+    assert r.contradictions and "R1" in r.contradictions[0] and "R2" in r.contradictions[0]
+
+    # Only one premise holds: no conflict, and the applicable rule decides.
+    only_p = evaluate(Spec(rules=rules, facts={"p": True, "q": False, "x": True}))
+    assert only_p.verdict is Verdict.CONFORMANT
+    only_q = evaluate(Spec(rules=rules, facts={"p": False, "q": True, "x": True}))
+    assert only_q.verdict is Verdict.NON_CONFORMANT

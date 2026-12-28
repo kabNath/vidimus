@@ -363,32 +363,33 @@ def evaluate(spec: Spec) -> Reasoning:
             (violated if c.enforced else advisory).append(msg)
     trace.append(f"numeric: {len(violated)} violated, {len(missing)} missing")
 
-    # Two mandatory rules with the same antecedent and opposing consequents
-    # contradict each other whenever that antecedent can hold. Satisfiability
-    # of the rules alone misses this, because the rules are vacuously
-    # satisfied by making every antecedent false.
+    # Two mandatory rules with opposing heads contradict each other whenever
+    # both of their antecedents hold. Satisfiability of the rules alone misses
+    # this, because the rules are vacuously satisfied by making every
+    # antecedent false.
+    #
+    # The antecedents need not be the same. "If p, x is required" and "if q,
+    # x is prohibited" with p and q both declared is the same situation as
+    # one antecedent and two opposing consequents: no configuration with
+    # these premises can comply, so no configuration is at fault, and the
+    # verdict is INDETERMINATE like every other self-contradiction. Comparing
+    # only identical antecedent sets reported this shape as NON_CONFORMANT.
+    def _holds(antecedent: tuple[Literal, ...]) -> bool:
+        return all(spec.facts.get(lit.name) == (not lit.negated) for lit in antecedent)
+
     for i, a in enumerate(spec.rules):
         for b in spec.rules[i + 1 :]:
             if a.modality not in (Modality.MANDATORY, Modality.PROHIBITED):
                 continue
             if b.modality not in (Modality.MANDATORY, Modality.PROHIBITED):
                 continue
-            if set(a.antecedent) != set(b.antecedent):
-                continue
-            ca = -a.consequent if a.modality is Modality.PROHIBITED else a.consequent
-            cb = -b.consequent if b.modality is Modality.PROHIBITED else b.consequent
-            if ca == -cb:
-                ante_holds = (
-                    all(spec.facts.get(lit.name, None) == (not lit.negated) for lit in a.antecedent)
-                    if a.antecedent
-                    else True
+            ca, cb = _head(a), _head(b)
+            if ca == -cb and _holds(a.antecedent) and _holds(b.antecedent):
+                contradictions.append(
+                    f"{a.rule_id} and {b.rule_id} require {ca} and {cb} "
+                    f"under premises that the declared facts both satisfy: "
+                    f"no configuration with these premises can satisfy both"
                 )
-                if ante_holds:
-                    contradictions.append(
-                        f"{a.rule_id} and {b.rule_id} require {ca} and {cb} "
-                        f"under the same premises: no configuration can "
-                        f"satisfy both"
-                    )
     if contradictions:
         return Reasoning(
             Verdict.INDETERMINATE,
