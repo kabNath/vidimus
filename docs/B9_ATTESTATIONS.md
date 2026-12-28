@@ -68,8 +68,10 @@ Prepared: `release-prep-20261224/b9/retrospective-statement.unsigned.json` (sha2
 
 What the statement shows about coverage:
 
-- The six B4 weight files, the final `b4.json` as a file, `b5.json`, `b6.json` and the export are **covered by no historical
-  record**. The adaptation record signs the digests of an intermediate four-variant `b4.json` and of an older `b5.json`.
+- The six B4 weight files, `b5.json`, `b6.json` and the export are **covered by no historical record**. The adaptation
+  record signs the digests of an intermediate four-variant `b4.json` and of an older `b5.json`. The final `b4.json` **is**
+  covered: the signed `b4_baseline.json` names its SHA-256 (`12e8aa81…`), as the statement shows. *Corrected 28 Dec 2026: this
+  line used to say that the final `b4.json` was covered by no record.*
 - **B6 was never attested.**
 - No receipt of B3–B8 records the code commit. A local patch to `research/adapt/lora.py` existed during that period, so the code
   state of B4 is not established.
