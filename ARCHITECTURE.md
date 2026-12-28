@@ -193,7 +193,7 @@ Anchoring is optional, off by default, and never required for verification. Its 
 
 ### 7.1 What gets anchored
 
-Only the Merkle root and a SHA-256 of the attestation file. Never trace contents. Never PII. The anchor is `keccak256(merkle_root || attestation_hash || timestamp)`.
+Only the Merkle root and a SHA-256 of the attestation's canonical signing payload. Never trace contents. Never PII. The anchor is `sha256(merkle_root || sha256(canonical_signing_payload))` and the workspace id is `sha256(workspace_name)` (see `compute_anchor_hash` and `workspace_to_bytes32` in `vidimus.audit.anchor`). The timestamp is not part of the hash: it is the block timestamp recorded in the event.
 
 ### 7.2 Smart contract
 

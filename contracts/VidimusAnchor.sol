@@ -7,15 +7,13 @@ pragma solidity ^0.8.20;
 ///      Its sole purpose is to emit a timestamped, signed event for each anchor.
 ///      Verification is done by reading the event log via any RPC.
 ///
-///      The anchorHash is expected to be:
-///          keccak256(abi.encodePacked(merkleRoot, attestationHash, periodEnd))
-///      where merkleRoot and attestationHash are SHA-256 outputs from the
-///      Vidimus attestation, and periodEnd is the unix timestamp of the
-///      attested period's end.
-///
-///      The workspaceId is an arbitrary 32-byte identifier chosen by the
-///      issuer. The convention used by the Vidimus CLI is:
-///          keccak256(abi.encodePacked(workspaceName))
+///      The contract does not compute or check either value. The Vidimus SDK
+///      (vidimus.audit.anchor) computes them off-chain as:
+///          anchorHash  = sha256(merkleRoot || sha256(canonical signing payload))
+///          workspaceId = sha256(utf8(workspaceName))
+///      where merkleRoot is the attestation's 32-byte Merkle root and the
+///      signing payload is the attestation with its signature blanked and no
+///      anchor reference (onchain_anchor = null), canonicalized as for signing.
 ///
 /// @author Vidimus contributors
 contract VidimusAnchor {
