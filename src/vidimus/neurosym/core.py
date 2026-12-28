@@ -202,8 +202,16 @@ def _unit_propagate(
 def solve(
     clauses: list[Clause], symbols: Iterable[str], assume: dict[str, bool] | None = None
 ) -> tuple[bool, dict[str, bool]]:
-    """DPLL. Returns (satisfiable, a satisfying assignment if any)."""
-    symbols = sorted(set(symbols))
+    """DPLL. Returns (satisfiable, a satisfying assignment if any).
+
+    Every symbol that occurs in `clauses` is branched on, whether or not the
+    caller listed it in `symbols`. Branching only on the listed symbols made
+    a formula over an unlisted symbol unsatisfiable by omission: with
+    `symbols=[]`, `a ∨ b` came back UNSAT, because the search ran out of
+    symbols to branch on while a clause was still open. `evaluate` always
+    passes the full set, so no verdict was affected; a direct caller was.
+    """
+    symbols = sorted(set(symbols) | {lit.name for c in clauses for lit in c.literals})
     assign = dict(assume or {})
 
     def rec(cl: list[Clause], a: dict[str, bool]) -> tuple[bool, dict[str, bool]]:
