@@ -26,9 +26,11 @@ justified rather than a shrug.
 
 No external solver
 ------------------
-The DPLL implementation here is small enough to read, and
-`test_neurosym.py` checks it exhaustively against brute-force enumeration on
-every formula up to a size where enumeration is feasible. A solver whose
+The DPLL implementation here is small enough to read. `tests/
+test_neurosym_solver.py` checks it against a truth-table reference that
+shares no code with it -- exhaustively on every formula in two small families,
+and on seeded random 3-SAT up to 12 variables -- and `research/tests/
+test_neurosym.py` against `brute_force` below. A solver whose
 correctness rests on a test that only tries cases it already passes would be
 no better than the model it is checking.
 """

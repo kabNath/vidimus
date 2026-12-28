@@ -16,6 +16,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 - `attest()` raises `TypeError` when `judges` mixes names and `Judge` objects, instead of failing later.
 
+### Fixed
+- `vidimus.neurosym` verdicts (symbolic solver only; the language-model arm is still a stub):
+  - A SHALL NOT numeric bound produced by `extract()` ("shall not exceed 50") was treated as advisory, so an exceeded bound was reported CONFORMANT. It is now enforced like a SHALL.
+  - A requirement stated twice no longer establishes itself: two copies of an undeclared SHALL were reported CONFORMANT; they are now INDETERMINATE.
+  - Requirements that conflict under different conditions that both hold are reported as a contradiction (INDETERMINATE), like the same-condition case, instead of NON_CONFORMANT.
+  - `== v` together with `!= v` is detected as an empty interval.
+  - A rule already discharged by the declared facts (a false premise, a declared consequent, an impossible or self-implying condition) is no longer reported as undecided when another of its premises is undeclared.
+  - `solve()` branches on every symbol in the clauses, not only on the symbols passed to it; a formula over an unlisted symbol was reported unsatisfiable. `evaluate()` was not affected.
+- The solver is checked in `tests/` against an independent truth-table reference (exhaustive small formulas, seeded random 3-SAT up to 12 variables), and 43 more hand-written cases are tested. The original 30 benchmark cases are unchanged and still pass.
+
 ### Changed (governance; no change to the library's behaviour)
 - The contribution policy describes the project as it is: one maintainer, no independent review of cryptographic code so far, AI assistance declared and never counted as a review. It replaces a two-maintainer approval that could not take place. Requirements for cryptographic changes are extended, with a 24-hour delay before merge.
 - Pull requests are merged with merge commits. The documentation said "squash", which was never done.
