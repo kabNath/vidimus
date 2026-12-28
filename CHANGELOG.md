@@ -12,13 +12,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The independent verifier (`verifier/`) reads run manifests, with test vectors shared with the library (`verifier/examples/manifests.json`). It does not evaluate key expiry, revocation or time proofs. **Not independently reviewed.**
 - `vidimus.service` (token-authenticated application factory) and an authenticated OTLP receiver in `vidimus.observability`, bounded in body, span and attribute size. `vidimus.receivers.otlp` is unchanged and still has no authentication. **Not independently reviewed.**
 - `vidimus.metrics`, `vidimus.optimize`, `vidimus.federate`, `vidimus.neurosym`, and the experimental `research/` tree (not covered by CI).
+- Experimental, not covered by CI: `research/adapt/replicate.py` re-scores the B4 adapters on the CPU without opening the sealed test; `research/posttrain/check_export.py` compares a SafeTensors export with its checkpoint.
+- Experimental, not covered by CI: `research/posttrain/release.py` assembles a local model package that is marked as not authorised for publication: corrected model card with `model-index`, tokenizer and generation configuration (no `token_type_ids`), attribution, proposed licence, checksums. Nothing is published.
 
 ### Changed
 - `attest()` raises `TypeError` when `judges` mixes names and `Judge` objects, instead of failing later.
-
-### Changed (experimental `research/` tree; not covered by CI, no change to the library)
-- `research/adapt/replicate.py` re-scores the B4 adapters on the CPU without opening the sealed test; `research/posttrain/check_export.py` compares a SafeTensors export with its checkpoint.
-- `research/posttrain/release.py` assembles a local model package that is marked as not authorised for publication: corrected model card with `model-index`, tokenizer and generation configuration (no `token_type_ids`), attribution, proposed licence, checksums. Nothing is published.
 
 ### Changed (governance; no change to the library's behaviour)
 - The contribution policy describes the project as it is: one maintainer, no independent review of cryptographic code so far, AI assistance declared and never counted as a review. It replaces a two-maintainer approval that could not take place. Requirements for cryptographic changes are extended, with a 24-hour delay before merge.
