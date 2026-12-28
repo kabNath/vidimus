@@ -91,9 +91,7 @@ def is_model(model: dict[str, bool], formula: Iterable[Clause]) -> bool:
     )
 
 
-def check(
-    formula: Formula, names: Sequence[str], assume: dict[str, bool] | None = None
-) -> bool:
+def check(formula: Formula, names: Sequence[str], assume: dict[str, bool] | None = None) -> bool:
     """Solve, compare with the reference, verify the model. Returns the answer."""
     got, model = solve(formula, names, assume=assume)
     want = reference_sat(formula, names, assume)
@@ -263,8 +261,10 @@ _clause = st.builds(lambda ls: Clause(tuple(ls)), st.lists(_literal, min_size=0,
 
 
 @settings(max_examples=400, derandomize=True, deadline=None)
-@given(formula=st.lists(_clause, max_size=12), assumed=st.dictionaries(
-    st.sampled_from(_names(5)), st.booleans(), max_size=3))
+@given(
+    formula=st.lists(_clause, max_size=12),
+    assumed=st.dictionaries(st.sampled_from(_names(5)), st.booleans(), max_size=3),
+)
 def test_property_agrees_with_the_reference(formula: Formula, assumed: dict[str, bool]) -> None:
     """Arbitrary clause lists over 5 variables, empty and duplicated clauses
     and literals allowed, under arbitrary assumptions. Derandomized, so the

@@ -100,9 +100,7 @@ def test_a_requirement_stated_twice_does_not_establish_itself() -> None:
     assert any("R1" in m for m in r.missing) and any("R2" in m for m in r.missing)
 
     # The same, with a SHALL and an equivalent SHALL NOT.
-    mixed = Spec(
-        rules=[Rule("R1", (), L("x")), Rule("R2", (), L("x", True), Modality.PROHIBITED)]
-    )
+    mixed = Spec(rules=[Rule("R1", (), L("x")), Rule("R2", (), L("x", True), Modality.PROHIBITED)])
     assert evaluate(mixed).verdict is Verdict.INDETERMINATE
 
     # The same requirement under two different conditions that both hold.
@@ -114,9 +112,7 @@ def test_a_requirement_stated_twice_does_not_establish_itself() -> None:
 
     # Declaring the fact settles it, and refuting it is a violation.
     assert evaluate(Spec(rules=twice.rules, facts={"x": True})).verdict is Verdict.CONFORMANT
-    assert evaluate(Spec(rules=twice.rules, facts={"x": False})).verdict is (
-        Verdict.NON_CONFORMANT
-    )
+    assert evaluate(Spec(rules=twice.rules, facts={"x": False})).verdict is (Verdict.NON_CONFORMANT)
 
 
 def test_opposing_heads_under_different_premises_that_both_hold() -> None:
