@@ -22,6 +22,7 @@ def key(i):
 def pem(kp, path):
     from cryptography.hazmat.primitives import serialization as s
     path.write_bytes(kp.private_key.private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.NoEncryption()))
+    path.chmod(0o600)  # owner-only, as a private key file should be (and as load_keypair may require)
     return path
 
 
