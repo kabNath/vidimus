@@ -143,7 +143,7 @@ have counted rows of tables such as "Position ; GP".
   - decode 2.66 ms/token without a KV cache;
   - nf4: 3.88× smaller, NLL +0.0338, 0.28× prefill speed;
   - bf16: 2× smaller, NLL +0.0006.
-  - Both NLL figures come from 4,096 validation tokens.
+  - Both NLL figures come from 4,096 validation tokens (4,080 predicted positions, as the receipt's verdict text says).
 
 ### 4.4 Data provenance and licence
 
