@@ -41,13 +41,15 @@ Drop it in next to your existing observability tool in three lines, or run it st
 ## Quick start
 
 ```bash
-pip install vidimus-audit
+git clone https://github.com/kabNath/vidimus.git
+cd vidimus
+pip install -e .
 ```
 
-> The distribution on PyPI is **[`vidimus-audit`](https://pypi.org/project/vidimus-audit/)**.
-> The bare name `vidimus` there belongs to an unrelated project, so `pip install vidimus`
-> installs something else. The import package and the CLI are unchanged: `import vidimus`
-> and `vidimus …`.
+> Vidimus is not yet published on PyPI, so install it from source as above.
+> Do not `pip install vidimus`: the bare name `vidimus` on PyPI belongs to an
+> unrelated project, so that installs something else. The import package and
+> the CLI are `import vidimus` and `vidimus …`.
 
 ```python
 import vidimus
@@ -97,7 +99,7 @@ This is the real output of a run on 40 traces scored by three stub judges (value
 | signature, key/fingerprint, metric intervals | always |
 | `issuer pinned: yes` | with `--trusted-key` / `--trusted-keys-file`; otherwise a warning says the signature proves integrity, not identity |
 | `traces check : Merkle root matches N traces` | with `--traces <export>`; otherwise `not checked (pass --traces)` |
-| `on-chain` | with `--check-anchor --rpc-url <url>` (needs `pip install vidimus-audit[onchain]`) when the report has an anchor; otherwise `not checked (pass --check-anchor)`, or `none in report` |
+| `on-chain` | with `--check-anchor --rpc-url <url>` (needs `pip install -e ".[onchain]"`) when the report has an anchor; otherwise `not checked (pass --check-anchor)`, or `none in report` |
 
 That's it. You now have a portable, cryptographically verifiable artifact of your agent's behavior.
 
@@ -197,6 +199,8 @@ See [ROADMAP.md](ROADMAP.md) for the detailed plan.
 ## Status
 
 Vidimus is in **alpha**. The Python SDK surface may change before v1.0.0. The cryptographic primitives (Ed25519 signatures, RFC 6962 Merkle trees, RFC 8785 canonical JSON) are expected to stay stable, but 0.1.0a3 changed the Merkle layout (see [CHANGELOG](CHANGELOG.md)); do not assume compatibility between alpha releases. Production use is at your own risk until v1.0.
+
+The test suite comprises 504 tests (411 test functions plus 93 parametrized cases), and CI runs 11 jobs: lint, 9 OS × Python combinations, and build.
 
 Vidimus is **maintained by one person**, and its cryptographic code has **not been independently reviewed**. A green CI does not replace that review: get one before any sensitive production use. See [CONTRIBUTING.md](CONTRIBUTING.md#who-reviews-what).
 
