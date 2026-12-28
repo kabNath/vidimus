@@ -51,6 +51,7 @@ def test_non_ed25519_private_key_is_refused(tmp_path: Path) -> None:
     priv, _ = _ec_pems()
     path = tmp_path / "ec.priv.pem"
     path.write_bytes(priv)
+    path.chmod(0o600)  # a private key file readable only by its owner, as load_keypair may require
     with pytest.raises(ValueError, match="not an Ed25519 private key"):
         load_keypair(path)
 
