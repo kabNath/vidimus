@@ -74,3 +74,6 @@ keys/private/
 *.key
 !keys.txt
 .validation/
+
+# Node dependencies of the local contract tests (contracts/package.json)
+node_modules/
