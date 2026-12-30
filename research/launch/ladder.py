@@ -192,7 +192,8 @@ def cmd_eval_anchor(_args) -> int:
     if (out / "receipt.json").exists():
         sys.exit("anchor already measured")
     model = build("124m", vocab_size()).to(dev)
-    ck = torch.load(ANCHOR / "checkpoint.pt", map_location=dev, weights_only=False)
+    from research.safe_load import load_checkpoint
+    ck = load_checkpoint(ANCHOR / "checkpoint.pt", map_location=dev)    # weights only: no arbitrary unpickling
     model.load_state_dict(ck["model"])
     ev = full_validation(model, dev, torch.bfloat16)
     plan = json.loads((ANCHOR / "plan.json").read_text())
