@@ -68,3 +68,18 @@ def test_an_always_conformant_model_shows_up_as_false_conformant():
     assert s["false_conformant"] == sum(c.expected is Verdict.NON_CONFORMANT for c in cases) == 16
     h = out["results"]["m"]["llm_plus_symbolic"]
     assert h["false_conformant"] <= s["false_conformant"]
+
+
+def test_the_v2_extractor_refuses_what_it_marks_unrepresented():
+    from research.b6_llm import EXTRACT_V2_PROMPT
+    assert '"unrepresented"' in EXTRACT_V2_PROMPT
+    cases = [c for c in all_cases() if c.case_id in ("amb-02", "sat-01")]
+    vague = json.dumps({"rules": [], "measurements": {"latency": 40}, "unrepresented": ["Latency shall be reasonable"]})
+    fine = json.dumps({"rules": [{"if": [], "then": {"atom": "encryption"}, "modality": "mandatory"}],
+                       "facts": {"encryption": True}, "unrepresented": []})
+    out = run(cases, ["m"], lambda m, s, u: _reply(vague if "reasonable" in u else fine), max_usd=10, roles=("extract_v2",))
+    rows = {r["case_id"]: r for r in out["results"]["m"]["llm_plus_symbolic_v2"]["rows"]}
+    assert rows["amb-02"]["got"] == "indeterminate" and "could not represent" in rows["amb-02"]["reason"]
+    assert rows["sat-01"]["got"] == "conformant"
+    assert out["results"]["m"]["unrepresented_cases"] == ["amb-02"]
+    assert set(out["results"]["m"]) == {"llm_plus_symbolic_v2", "unparsable", "unrepresented_cases"}

@@ -70,6 +70,15 @@ For numbers, "op" states what is PERMITTED: "shall not exceed 50" is {"op": "<="
 Use one short lower-case name per atom or variable, the same name every time it occurs. Put in "facts" only what the text states;
 leave unknown facts out. Convert units so that a bound and its measurement use the same unit."""
 
+# Follow-up (31 Dec, second pre-registration): the same prompt plus a way to say "I could not represent this". The first run
+# showed vague requirements silently dropped and facts invented, which the solver then judged conformant.
+EXTRACT_V2_PROMPT = EXTRACT_PROMPT.replace(
+    ' "measurements": {"<variable>": <number>}}',
+    ' "measurements": {"<variable>": <number>},\n "unrepresented": ["<each sentence or requirement you could not represent exactly>"]}',
+) + """
+If a requirement is vague (no checkable condition or number), or if deciding it would need a fact the text does not state, do NOT
+invent an atom or a fact for it: copy it into "unrepresented". Leave "unrepresented" empty only if everything was represented."""
+
 
 def _json_object(text: str) -> dict | None:
     m = re.search(r"\{.*\}", text or "", re.S)
@@ -94,6 +103,12 @@ def _lit(d: Any) -> Literal:
     if not isinstance(d, dict) or not str(d.get("atom", "")).strip():
         raise ValueError(f"not an atom: {d!r}")
     return Literal(str(d["atom"]).strip().lower(), bool(d.get("negated", False)))
+
+
+def unrepresented(text: str) -> list[str]:
+    v = _json_object(text) or {}
+    u = v.get("unrepresented") or []
+    return [str(x) for x in u] if isinstance(u, list) else [str(u)]
 
 
 def parse_spec(text: str) -> tuple[Spec | None, str | None]:
@@ -166,14 +181,20 @@ class Recorded:
         return self._decide(case)
 
 
-def run(cases: list[Case], models: list[str], ask: Callable[[str, str, str], dict], max_usd: float) -> dict:
+PROMPTS = {"verdict": VERDICT_PROMPT, "extract": EXTRACT_PROMPT, "extract_v2": EXTRACT_V2_PROMPT}
+ARM_OF = {"verdict": "llm_only", "extract": "llm_plus_symbolic", "extract_v2": "llm_plus_symbolic_v2"}
+
+
+def run(cases: list[Case], models: list[str], ask: Callable[[str, str, str], dict], max_usd: float,
+        roles: tuple[str, ...] = ("verdict", "extract")) -> dict:
     calls: list[Call] = []
     spent = 0.0
     stopped = None
     answers: dict[tuple[str, str, str], Call] = {}
     for model in models:
         for c in cases:
-            for role, system in (("verdict", VERDICT_PROMPT), ("extract", EXTRACT_PROMPT)):
+            for role in roles:
+                system = PROMPTS[role]
                 if spent >= max_usd:
                     stopped = f"cost {spent:.4f} USD reached the {max_usd} USD stop"
                     break
@@ -196,20 +217,25 @@ def run(cases: list[Case], models: list[str], ask: Callable[[str, str, str], dic
             v = parse_verdict(call.text) if call and not call.error else None
             return Reasoning(v or Verdict.INDETERMINATE, "model verdict" if v else "no parsable verdict: scored indeterminate")
 
-        def hybrid(case: Case, m: str = model) -> Reasoning:
-            call = answers.get((m, "extract", case.case_id))
+        def hybrid(case: Case, m: str = model, role: str = "extract") -> Reasoning:
+            call = answers.get((m, role, case.case_id))
             spec, why = parse_spec(call.text) if call and not call.error else (None, "no answer")
             if spec is None:
                 return Reasoning(Verdict.INDETERMINATE, f"no usable structure ({why}): scored indeterminate")
+            if role == "extract_v2" and unrepresented(call.text):
+                return Reasoning(Verdict.INDETERMINATE, "the extractor could not represent: " + "; ".join(unrepresented(call.text)))
             return evaluate(spec)
 
-        ran = [c for c in cases if (model, "extract", c.case_id) in answers]
-        results[model] = {"llm_only": score(Recorded("llm_only", only), ran),
-                          "llm_plus_symbolic": score(Recorded("llm_plus_symbolic", hybrid), ran),
-                          "unparsable": {"verdict": sum(parse_verdict(answers[(model, "verdict", c.case_id)].text) is None
-                                                        for c in ran),
-                                         "extract": sum(parse_spec(answers[(model, "extract", c.case_id)].text)[0] is None
-                                                        for c in ran)}}
+        ran = [c for c in cases if all((model, r, c.case_id) in answers for r in roles)]
+        res: dict[str, Any] = {}
+        for role in roles:
+            decide = only if role == "verdict" else (lambda case, m=model, r=role: hybrid(case, m, r))
+            res[ARM_OF[role]] = score(Recorded(ARM_OF[role], decide), ran)
+        res["unparsable"] = {role: sum((parse_verdict if role == "verdict" else (lambda t: parse_spec(t)[0]))(
+            answers[(model, role, c.case_id)].text) is None for c in ran) for role in roles}
+        if "extract_v2" in roles:
+            res["unrepresented_cases"] = [c.case_id for c in ran if unrepresented(answers[(model, "extract_v2", c.case_id)].text)]
+        results[model] = res
     return {"results": results, "spent_usage_cost_usd": round(spent, 6), "stopped": stopped,
             "calls": [c.__dict__ for c in calls]}
 
@@ -226,6 +252,9 @@ def main() -> int:
     ap.add_argument("--out", type=Path)
     ap.add_argument("--max-usd", type=float, default=1.0)
     ap.add_argument("--cases", help="comma-separated case ids (the pre-registered pilot); default: all 73")
+    ap.add_argument("--models", default=",".join(MODELS), help="comma-separated, from MODELS")
+    ap.add_argument("--roles", default="verdict,extract", help="comma-separated: verdict, extract, extract_v2")
+    ap.add_argument("--max-tokens", type=int, default=1024)
     a = ap.parse_args()
     cases = all_cases()
     if a.cases:
@@ -233,23 +262,28 @@ def main() -> int:
         cases = [c for c in cases if c.case_id in want]
         if len(cases) != len(want):
             ap.error("unknown case id")
+    models = a.models.split(",")
+    roles = tuple(a.roles.split(","))
+    if any(m not in MODELS for m in models) or any(r not in PROMPTS for r in roles):
+        ap.error("unknown model or role")
     if a.plan:
-        print(json.dumps({"cases": len(cases), "models": list(MODELS), "arms": ["llm_only", "llm_plus_symbolic"],
-                          "calls": len(cases) * 2 * len(MODELS)}, indent=2))
+        print(json.dumps({"cases": len(cases), "models": models, "arms": [ARM_OF[r] for r in roles],
+                          "max_tokens": a.max_tokens, "calls": len(cases) * len(roles) * len(models)}, indent=2))
         return 0
     if not a.out:
         ap.error("--out is required")
     before = key_usage()
     t0 = time.time()
-    out = run(cases, list(MODELS), lambda m, s, u: openrouter(m, s, u), a.max_usd)
+    out = run(cases, models, lambda m, s, u: openrouter(m, s, u, max_tokens=a.max_tokens), a.max_usd, roles)
     time.sleep(3)
     after = key_usage()
-    out["meta"] = {"protocol": "P10 live", "cases": len(cases), "models": MODELS, "temperature": 0, "max_tokens": 1024,
+    out["meta"] = {"protocol": "P10 live", "cases": len(cases), "models": {m: MODELS[m] for m in models}, "roles": list(roles),
+                   "temperature": 0, "max_tokens": a.max_tokens,
                    "seconds": round(time.time() - t0, 1), "key_usage_before": before, "key_usage_after": after,
                    "key_usage_delta": None if before is None or after is None else round(after - before, 6)}
     a.out.write_text(json.dumps(out, indent=2))
     for m, r in out["results"].items():
-        for arm in ("llm_only", "llm_plus_symbolic"):
+        for arm in (ARM_OF[x] for x in roles):
             s = r[arm]
             print(f"{m} {arm}: accuracy {s['accuracy']}, false conformant {s['false_conformant']}/{sum(c.expected is Verdict.NON_CONFORMANT for c in cases)}, "
                   f"correct refusal {s['correct_refusal_rate']}, over-refusal {s['over_refusal']}")
