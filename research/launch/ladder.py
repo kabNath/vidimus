@@ -142,14 +142,16 @@ def cmd_run(args) -> int:
     import torch
     from research.pretrain.trainer import TokenStream, TrainState, save_checkpoint, train
     rung, seed = args.rung, args.seed
-    if rung == "124m" and seed == 1234:
-        sys.exit("rung 124m seed 1234 is the 21 Dec run: measure it with eval-anchor, do not re-train it")
+    if rung == "124m" and seed == 1234 and not args.anchor_rerun:
+        sys.exit("rung 124m seed 1234 is the 21 Dec run: measure it with eval-anchor, or re-train it with --anchor-rerun")
     torch.manual_seed(seed)
     dev = torch.device("cuda")
     model = build(rung, vocab_size()).to(dev).train()
     n = sum(p.numel() for p in model.parameters())
     steps = int(TOKENS_PER_PARAMETER * n // TOKENS_PER_STEP)
-    out = OUT / f"{rung}-s{seed}"
+    # --anchor-rerun (declared deviation, 30 Dec): the 21 Dec run's learning-rate schedule restarted every 200 steps (the
+    # pipeline passed each chunk's end as the schedule horizon), so it is not a run of this protocol. Kept apart.
+    out = OUT / (f"{rung}-s{seed}-rerun" if args.anchor_rerun else f"{rung}-s{seed}")
     if (out / "receipt.json").exists():
         sys.exit(f"{out} already has a receipt: not overwritten")
     out.mkdir(parents=True, exist_ok=True)
@@ -206,9 +208,11 @@ def cmd_eval_anchor(_args) -> int:
     return 0
 
 
-def cmd_summary(_args) -> int:
+def cmd_summary(args) -> int:
     rows = []
     for d in sorted(OUT.glob("*-s*")):
+        if d.name.endswith("-rerun") != args.with_rerun and d.name.startswith("124m-s1234"):
+            continue
         r = d / "receipt.json"
         if r.exists():
             j = json.loads(r.read_text())
@@ -235,9 +239,12 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("capacity").set_defaults(fn=cmd_capacity)
     r = sub.add_parser("run"); r.add_argument("rung", choices=list(RUNGS)); r.add_argument("seed", type=int, choices=SEEDS)
+    r.add_argument("--anchor-rerun", action="store_true", help="re-train rung 124m seed 1234 under this protocol (deviation)")
     r.set_defaults(fn=cmd_run)
     sub.add_parser("eval-anchor").set_defaults(fn=cmd_eval_anchor)
-    sub.add_parser("summary").set_defaults(fn=cmd_summary)
+    sm = sub.add_parser("summary"); sm.add_argument("--with-rerun", action="store_true",
+                                                     help="use the re-trained 124m seed 1234 instead of the 21 Dec run")
+    sm.set_defaults(fn=cmd_summary)
     args = ap.parse_args()
     return args.fn(args)
 
