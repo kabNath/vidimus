@@ -210,9 +210,14 @@ def build(*, run_dir: Path, work: Path, out: Path, licence_text: Path, downstrea
         *([] if unsigned else [
             "The signing stages of that commit create a new key on each run. Do not use them to attest a reproduction:",
             "use a later commit, which signs only with a key listed beforehand."]),
-        "", "## Environment of the training run (`pip freeze`, taken just before it)", "", "```", env.rstrip(), "```",
-        "", "Post-training evaluation and the export ran later in the same environment with `transformers` 4.57.6,",
-        "`safetensors` 0.8.0 and `tokenizers` 0.22.2 added or upgraded.", ""]))
+        *(["", "## Environment", "",
+            "The ladder receipt records no environment. The newest `pip freeze` on record before the run is"
+            f" `{freeze.name if freeze else 'none'}`; packages may have changed between that freeze and the run, so it is",
+            "shown as the best available evidence, not as the run's environment.", "", "```", env.rstrip(), "```", ""]
+          if unsigned else
+          ["", "## Environment of the training run (`pip freeze`, taken just before it)", "", "```", env.rstrip(), "```",
+           "", "Post-training evaluation and the export ran later in the same environment with `transformers` 4.57.6,",
+           "`safetensors` 0.8.0 and `tokenizers` 0.22.2 added or upgraded.", ""])]))
 
     write("PROVENANCE.md", "\n".join([
         "# Provenance status", "",
