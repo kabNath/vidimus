@@ -72,12 +72,41 @@ def build_model_from_config(cfg: dict, vocab: int):
 
 
 # ---------------------------------------------------------------------------
+UNSIGNED_VERDICT = "UNSIGNED: no signed record; integrity rests on the expected SHA-256 alone"
+
+
+def _verify_unsigned(args, run_dir: Path, inspect_checkpoint) -> int:
+    """A run with no signed record (signing is blocked by decision D11). Allowed only against an expected digest given on
+    the command line, and recorded as unsigned everywhere downstream: the card shows the verdict, nothing claims a signature."""
+    if not args.checkpoint_sha256:
+        die("--allow-unsigned needs --checkpoint-sha256: without a record, the expected digest is the only integrity check")
+    ck = run_dir / "checkpoint.pt"
+    insp = inspect_checkpoint(ck, expected_sha256=args.checkpoint_sha256) if ck.exists() else {"error": f"no checkpoint at {ck}"}
+    if insp.get("sha256_matches_expected") is not True:
+        die(f"the checkpoint does not match the expected digest: {insp.get('sha256')} != {args.checkpoint_sha256}")
+    if insp.get("model", {}).get("all_finite") is False:
+        die(f"the checkpoint holds non-finite weights: {insp['model']['non_finite_tensors']}")
+    prov = {"verdict": UNSIGNED_VERDICT, "signed": False,
+            "integrity": {"integrity_ok": True, "basis": "expected sha256 given on the command line", "problems": []},
+            "identity": {"identity_established": False, "anchor": None,
+                         "explanation": "No record was signed (decision D11). Nothing attributes this checkpoint to anyone."}}
+    out = {"record": None, "provenance": prov, "artefacts": {"all_present": True, "problems": [], "note": "no record"},
+           "checkpoint": insp}
+    print(json.dumps({"verdict": prov["verdict"], "checkpoint_sha256": insp.get("sha256"),
+                      "parameters": insp.get("model", {}).get("parameters")}, indent=2))
+    write_receipt(run_dir, "verify", out)
+    print("\nverify OK (UNSIGNED)")
+    return 0
+
+
 def cmd_verify(args) -> int:
     from research.posttrain.verify import (classify_key_provenance,
                                            inspect_checkpoint,
                                            verify_artefact_digests)
     run_dir = Path(args.run_dir)
     rec_path = run_dir / "record.signed.json"
+    if not rec_path.exists() and getattr(args, "allow_unsigned", False):
+        return _verify_unsigned(args, run_dir, inspect_checkpoint)
     if not rec_path.exists():
         die(f"no signed record at {rec_path}")
     record = json.loads(rec_path.read_text())
@@ -422,6 +451,8 @@ def main() -> int:
     ap.add_argument("--data-dir", default=str(WORK / "data"))
     ap.add_argument("--trusted-keys", default=None)
     ap.add_argument("--checkpoint-sha256", default=None)
+    ap.add_argument("--allow-unsigned", action="store_true",
+                    help="verify a run that has no signed record, against --checkpoint-sha256 only; recorded as UNSIGNED")
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--max-new-tokens", type=int, default=64)
     ap.add_argument("--skip-contamination", action="store_true")

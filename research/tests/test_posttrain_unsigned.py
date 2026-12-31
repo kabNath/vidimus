@@ -1,0 +1,41 @@
+"""The unsigned verify path: allowed only against an expected digest, and recorded as UNSIGNED."""
+
+import argparse
+import json
+
+import pytest
+
+pytest.importorskip("torch")
+
+from research.posttrain import pipeline  # noqa: E402
+
+
+def _args(tmp_path, sha):
+    return argparse.Namespace(run_dir=str(tmp_path), checkpoint_sha256=sha, allow_unsigned=True, trusted_keys=None)
+
+
+def _inspect(sha):
+    def f(path, *, expected_sha256=None):
+        return {"sha256": sha, "sha256_matches_expected": sha == expected_sha256, "model": {"all_finite": True, "parameters": 3}}
+    return f
+
+
+def test_refuses_without_an_expected_digest(tmp_path):
+    (tmp_path / "checkpoint.pt").write_bytes(b"x")
+    with pytest.raises(SystemExit):
+        pipeline._verify_unsigned(_args(tmp_path, None), tmp_path, _inspect("a" * 64))
+
+
+def test_refuses_a_checkpoint_that_does_not_match(tmp_path):
+    (tmp_path / "checkpoint.pt").write_bytes(b"x")
+    with pytest.raises(SystemExit):
+        pipeline._verify_unsigned(_args(tmp_path, "b" * 64), tmp_path, _inspect("a" * 64))
+
+
+def test_records_unsigned_and_unattributed(tmp_path):
+    (tmp_path / "checkpoint.pt").write_bytes(b"x")
+    assert pipeline._verify_unsigned(_args(tmp_path, "a" * 64), tmp_path, _inspect("a" * 64)) == 0
+    rec = json.loads(next(tmp_path.rglob("verify.json")).read_text())
+    prov = rec["provenance"] if "provenance" in rec else rec["data"]["provenance"]
+    assert prov["verdict"].startswith("UNSIGNED") and prov["signed"] is False
+    assert prov["identity"]["identity_established"] is False
