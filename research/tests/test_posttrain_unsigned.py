@@ -39,3 +39,11 @@ def test_records_unsigned_and_unattributed(tmp_path):
     prov = rec["provenance"] if "provenance" in rec else rec["data"]["provenance"]
     assert prov["verdict"].startswith("UNSIGNED") and prov["signed"] is False
     assert prov["identity"]["identity_established"] is False
+
+
+def test_card_gives_no_checkout_command_without_a_recorded_commit():
+    from research.posttrain import cards
+    card = cards.model_card(verify={"provenance": {"verdict": pipeline.UNSIGNED_VERDICT}}, plots={}, evaluate={},
+                            export={}, generate={})
+    assert "git checkout" not in card
+    assert "recorded no code commit" in card

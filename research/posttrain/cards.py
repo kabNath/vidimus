@@ -269,15 +269,27 @@ def model_card(*, verify: dict, plots: dict, evaluate: dict, export: dict,
         lines += ["## Downstream experiments on this model, including the negative ones", "",
                   *[f"- {d}" for d in downstream], ""]
 
+    if commit:
+        lines += [
+            "## Reproduction",
+            "",
+            "```bash",
+            f"git checkout {commit}",
+            "bash research/launch/run_overnight.sh          # corpus, tokenizer, pilot, train",
+            "bash research/launch/run_posttrain_eval.sh     # verify, evaluate, export, document",
+            "```",
+            "",
+        ]
+    else:
+        lines += [
+            "## Reproduction",
+            "",
+            "The training run recorded no code commit, so the exact code that produced these weights is not",
+            "proven: no command is given here as if it were. The procedure that was used is described in the",
+            "downstream results above and in the experiment report; the weights are identified by their digest only.",
+            "",
+        ]
     lines += [
-        "## Reproduction",
-        "",
-        "```bash",
-        f"git checkout {commit or '<commit recorded in the signed record>'}",
-        "bash research/launch/run_overnight.sh          # corpus, tokenizer, pilot, train",
-        "bash research/launch/run_posttrain_eval.sh     # verify, evaluate, export, document",
-        "```",
-        "",
         "Exact reproduction of the weights additionally needs the same GPU,",
         "driver and library versions: the run was performance mode, not",
         "deterministic mode, and the pretraining pipeline measured",
