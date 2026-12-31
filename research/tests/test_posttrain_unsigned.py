@@ -47,3 +47,19 @@ def test_card_gives_no_checkout_command_without_a_recorded_commit():
                             export={}, generate={})
     assert "git checkout" not in card
     assert "recorded no code commit" in card
+
+
+def test_release_reads_an_unsigned_ladder_run_from_its_receipt(tmp_path):
+    from research.posttrain import release
+    receipt = {"plan": {"rung": "124m", "seed": 1234, "started_utc": "2026-12-30T12:14:07Z",
+                        "code": {"commit": "a" * 40, "dirty": False, "ladder_py_sha256": "b" * 64}},
+               "wall_hours": 1.2, "tokens_seen": 10, "steps_completed": 2}
+    (tmp_path / "receipt.json").write_text(json.dumps(receipt))
+    rec = release._ladder_record(tmp_path)
+    assert rec["git"]["commit"] == "a" * 40
+    assert any("b" * 64 in line for line in rec["code_notes"])
+    assert "python -m research.launch.ladder run 124m 1234 --anchor-rerun" in rec["reproduction"]
+    from research.posttrain import cards
+    card = cards.model_card(verify={"provenance": {"verdict": pipeline.UNSIGNED_VERDICT}}, plots={}, evaluate={},
+                            export={}, generate={}, record=rec, reproduction=rec["reproduction"])
+    assert "run_overnight" not in card and "--anchor-rerun" in card

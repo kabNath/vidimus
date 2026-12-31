@@ -79,7 +79,9 @@ def _yaml_list(items: list[dict], indent: int = 0) -> list[str]:
 def model_card(*, verify: dict, plots: dict, evaluate: dict, export: dict,
                generate: dict, record: dict | None = None, licence: str = "cc-by-sa-4.0",
                licence_status: str = "proposed, pending the owner's decision",
-               downstream: list[str] | None = None) -> str:
+               downstream: list[str] | None = None, reproduction: list[str] | None = None) -> str:
+    """`reproduction`: shell lines that re-run the training, for a run made by another launcher than run_overnight.sh
+    (the B2 ladder). With neither those lines nor a recorded commit, the card gives no command at all."""
     ck = _g(verify, "checkpoint", default={})
     cfg = _g(ck, "config", default={})
     geo = _g(cfg, "geometry", default={})
@@ -269,7 +271,9 @@ def model_card(*, verify: dict, plots: dict, evaluate: dict, export: dict,
         lines += ["## Downstream experiments on this model, including the negative ones", "",
                   *[f"- {d}" for d in downstream], ""]
 
-    if commit:
+    if reproduction:
+        lines += ["## Reproduction", "", "```bash", *reproduction, "```", ""]
+    elif commit:
         lines += [
             "## Reproduction",
             "",
