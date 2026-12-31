@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("torch")
 
-from research.posttrain import pipeline  # noqa: E402
+from research.posttrain import pipeline
 
 
 def _args(tmp_path, sha):
