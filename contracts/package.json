@@ -1,0 +1,23 @@
+{
+  "name": "vidimus-contracts-tests",
+  "private": true,
+  "description": "Local tests for VidimusAnchor.sol: solc-js and an in-process EVM, no network, no keys.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@ethereumjs/evm": "10.2.0",
+    "@ethereumjs/statemanager": "10.2.0",
+    "@ethereumjs/util": "10.2.0",
+    "@noble/hashes": "2.5.1",
+    "solc": "0.8.39"
+  },
+  "overrides": {
+    "tmp": "0.2.7"
+  }
+}

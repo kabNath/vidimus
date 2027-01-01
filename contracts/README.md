@@ -2,7 +2,7 @@
 
 This directory contains the on-chain components of Vidimus.
 
-> **Status: not validated.** The contract is not compiled, tested or analysed in CI, has no tests, has not been audited and has not been deployed by this project. The commands below are not checked either.
+> **Status: tested locally only.** The contract has local tests (solc-js and an in-process EVM, no network, no keys; see [TESTING.md](TESTING.md)). It is not compiled, tested or analysed in CI, has not been audited and has not been deployed by this project. The Foundry and deployment commands below are not checked.
 
 ## VidimusAnchor.sol
 
@@ -13,7 +13,7 @@ A minimal contract for anchoring attestation hashes on-chain. See [ARCHITECTURE.
 - **No storage.** The contract writes nothing to chain state. It only emits events.
 - **No admin.** No owner, no upgradability, no kill switch.
 - **No proxy.** Direct deployment, immutable bytecode.
-- **Tiny.** ~80 lines of Solidity, ~25,000 gas per anchor.
+- **Tiny.** ~60 lines of Solidity, ~25,000 gas per anchor (measured locally: about 24,400 per transaction).
 
 These properties are intentional. The contract is a public timestamp service, nothing more. Anyone can deploy a copy.
 
@@ -36,7 +36,7 @@ foundryup
 
 # From the contracts/ directory
 forge build
-forge test  # (tests TBD)
+# Local tests use solc-js and an in-process EVM instead of Foundry: see TESTING.md
 
 # Deploy
 forge create VidimusAnchor.sol:VidimusAnchor \
