@@ -313,7 +313,9 @@ def cmd_document(args) -> int:
     x = read_receipt(run_dir, "export") or {}
     g = read_receipt(run_dir, "generate") or {}
     from research.posttrain.cards import model_card, experiment_report
-    card = model_card(verify=v, plots=p, evaluate=e, export=x, generate=g)
+    rec_path = run_dir / "record.signed.json"
+    record = json.loads(rec_path.read_text()) if rec_path.is_file() else None
+    card = model_card(verify=v, plots=p, evaluate=e, export=x, generate=g, record=record)
     report = experiment_report(run_dir=run_dir, verify=v, plots=p,
                                evaluate=e, export=x, generate=g)
     (receipts_dir(run_dir) / "MODEL_CARD.md").write_text(card)
@@ -321,8 +323,7 @@ def cmd_document(args) -> int:
     print(f"  MODEL_CARD.md        {len(card):,} chars")
     print(f"  EXPERIMENT_REPORT.md {len(report):,} chars")
     write_receipt(run_dir, "document",
-                  {"model_card": str(receipts_dir(run_dir) / "MODEL_CARD.md"),
-                   "report": str(receipts_dir(run_dir) / "EXPERIMENT_REPORT.md")})
+                  {"model_card": "MODEL_CARD.md", "report": "EXPERIMENT_REPORT.md"})
     print("document OK")
     return 0
 
