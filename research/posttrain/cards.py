@@ -26,8 +26,60 @@ def _g(d: dict | None, *path, default=None):
     return cur
 
 
+def _tokens_seen(cfg: dict, summ: dict, record: dict | None):
+    """What the model saw, from the log or the signed record. Never the budget: the budget is a plan."""
+    seen = _g(record, "metrics", "tokens_seen")          # the signed record first: the log may stop before the last step
+    if seen is None:
+        seen = summ.get("final_tokens_seen")
+    return int(seen) if seen is not None else None
+
+
+def _fmt(v, nd=4):
+    if v is None:
+        return "not measured"
+    if isinstance(v, float) and v.is_integer() and nd == 0:
+        return f"{int(v):,}"
+    return f"{v:.{nd}f}" if isinstance(v, float) else f"{v:,}"
+
+
+def _windows(ppl: dict) -> str:
+    """Name the windows by what they were: stride equal to the context means they do not overlap."""
+    if ppl.get("stride") is not None and ppl.get("stride") == ppl.get("context"):
+        return "non-overlapping windows"
+    return f"windows with stride {ppl.get('stride')}"
+
+
+def model_index(*, name: str, evaluate: dict) -> list[dict]:
+    """Hugging Face `model-index`: only results a stage measured, each with its dataset revision and split."""
+    ppl = _g(evaluate, "perplexity", default={})
+    if not ppl.get("perplexity"):
+        return []
+    return [{"name": name, "results": [{
+        "task": {"type": "text-generation", "name": "Language modelling"},
+        "dataset": {"type": "Salesforce/wikitext", "name": "WikiText-103 (raw)", "config": "wikitext-103-raw-v1",
+                    "split": "test", "revision": WIKITEXT_REVISION},
+        "metrics": [{"type": "perplexity", "value": round(ppl["perplexity"], 3),
+                     "name": f"test perplexity, {_windows(ppl)} of {ppl.get('context')} tokens, "
+                             f"{ppl.get('tokens_evaluated'):,} tokens, this tokenizer (not comparable across tokenizers)"}],
+    }]}]
+
+
+WIKITEXT_REVISION = "b08601e04326c79dfdd32d625aee71d232d685c3"
+LICENCE_NOTE = ("WikiText-103 was released in 2016 under \"the Creative Commons Attribution-ShareAlike License\", no version "
+                "stated; Wikipedia text of that period was licensed under CC BY-SA 3.0 Unported and the GFDL. The Hugging Face "
+                "dataset card text says CC BY-SA 4.0 and its metadata CC BY-SA 3.0 and GFDL. Adaptations of CC BY-SA 3.0 "
+                "material may be licensed under CC BY-SA 3.0 or a later version.")
+
+
+def _yaml_list(items: list[dict], indent: int = 0) -> list[str]:
+    """Just enough YAML for model-index, via JSON: every JSON value is valid YAML."""
+    return [" " * indent + "- " + json.dumps(i, ensure_ascii=False) for i in items]
+
+
 def model_card(*, verify: dict, plots: dict, evaluate: dict, export: dict,
-               generate: dict) -> str:
+               generate: dict, record: dict | None = None, licence: str = "cc-by-sa-4.0",
+               licence_status: str = "proposed, pending the owner's decision",
+               downstream: list[str] | None = None) -> str:
     ck = _g(verify, "checkpoint", default={})
     cfg = _g(ck, "config", default={})
     geo = _g(cfg, "geometry", default={})
@@ -37,19 +89,26 @@ def model_card(*, verify: dict, plots: dict, evaluate: dict, export: dict,
     contam = _g(evaluate, "contamination", default={})
     prov = _g(verify, "provenance", default={})
 
-    def fmt(v, nd=4):
-        return "not measured" if v is None else (
-            f"{v:.{nd}f}" if isinstance(v, float) else f"{v:,}")
+    fmt = _fmt
+    commit = _g(record, "git", "commit")
+    seen = _tokens_seen(cfg, summ, record)
+    budget = _g(cfg, "budget_tokens") or _g(record, "metrics", "plan", "budget_tokens")
+    name = "wikitext103-98m-undertrained"
 
     lines = [
         "---",
-        "license: cc-by-sa-4.0",
+        f"license: {licence}  # {licence_status}",
         "datasets:",
         "  - Salesforce/wikitext",
         "language:",
         "  - en",
         "library_name: transformers",
         "pipeline_tag: text-generation",
+        "tags:",
+        "  - research",
+        "  - undertrained",
+        "model-index:",
+        *_yaml_list(model_index(name=name, evaluate=evaluate), 2),
         "---",
         "",
         "# WikiText-103 decoder-only transformer (undertrained research model)",
@@ -64,19 +123,19 @@ def model_card(*, verify: dict, plots: dict, evaluate: dict, export: dict,
         "",
         "| | |",
         "|---|---|",
-        f"| Architecture | decoder-only transformer, pre-LN, tied head |",
+        "| Architecture | decoder-only transformer, pre-LN, tied head |",
         f"| Parameters | {fmt(params)} |",
         f"| Layers / heads / d_model | {geo.get('layers')} / {geo.get('heads')} / {geo.get('d_model')} |",
         f"| Context | {geo.get('context')} tokens |",
         f"| Vocabulary | {cfg.get('vocab')} (byte-level BPE trained on train split only) |",
-        f"| Precision | bf16 autocast during training; fp32 weights |",
-        f"| Training tokens | {fmt(_g(cfg, 'budget_tokens') or summ.get('final_tokens_seen'))} |",
+        "| Precision | bf16 autocast during training; fp32 weights |",
+        f"| Training tokens seen | {fmt(seen)} (planned budget {fmt(float(budget), 0) if budget is not None else 'not recorded'}) |",
         f"| Tokens per parameter | {cfg.get('tokens_per_parameter', 'not recorded')} |",
         "",
         "## The headline limitation",
         "",
         f"Chinchilla-optimal training for {fmt(params)} parameters needs about",
-        f"20 tokens per parameter. This run used",
+        "20 tokens per parameter. This run used",
         f"**{cfg.get('tokens_per_parameter', 'about 5')}**. The model is",
         "undertrained by roughly a factor of four. Its loss and perplexity are",
         "therefore NOT comparable with published figures for models of this",
@@ -140,12 +199,17 @@ def model_card(*, verify: dict, plots: dict, evaluate: dict, export: dict,
     lines += [
         "## Training data",
         "",
-        "WikiText-103 (raw), from verified Good and Featured Wikipedia",
-        "articles. Licence: **CC BY-SA** — the dataset card states CC BY-SA 4.0",
-        "and its metadata lists CC BY-SA 3.0 and GFDL. Attribution and",
-        "share-alike obligations attach to the data and to anything derived",
-        "from it that redistributes it. The tokenizer was trained on the train",
-        "split only; the test split was never opened during training.",
+        f"WikiText-103 (raw), revision `{WIKITEXT_REVISION}` of `Salesforce/wikitext`,",
+        "from verified Good and Featured English Wikipedia articles (Merity et al.,",
+        "2016, arXiv:1609.07843). The tokenizer was trained on the train split only;",
+        "the test split was never opened during training.",
+        "",
+        f"Licence of the data: CC BY-SA. {LICENCE_NOTE}",
+        "",
+        f"Licence of these weights: **{licence}, {licence_status}**. Whether model",
+        "weights are an adaptation of their training text is legally unsettled; the",
+        "share-alike licence is proposed so that the obligations of the data are",
+        "honoured either way. Attribution: see `ATTRIBUTION.md` where present.",
         "",
         "## Intended use and misuse",
         "",
@@ -160,6 +224,7 @@ def model_card(*, verify: dict, plots: dict, evaluate: dict, export: dict,
         "",
         "## Provenance",
         "",
+        f"- Code commit of the training run: `{commit or 'not recorded'}`",
         f"- Signed record verdict: **{prov.get('verdict', 'not checked')}**",
         f"- Integrity: {_g(prov, 'integrity', 'integrity_ok')}",
         f"- Signer identity established: {_g(prov, 'identity', 'identity_established')}",
@@ -176,8 +241,8 @@ def model_card(*, verify: dict, plots: dict, evaluate: dict, export: dict,
         lines += [
             "## Export fidelity",
             "",
-            f"Exported to Hugging Face GPT-2 format and SafeTensors. Logits of",
-            f"the original and the reloaded export agree to",
+            "Exported to Hugging Face GPT-2 format and SafeTensors. Logits of",
+            "the original and the reloaded export agree to",
             f"**{chk.get('max_abs_logit_diff', 'not measured')}** "
             f"(tolerance {chk.get('tolerance')}), argmax identical on every",
             f"tested sequence: {chk.get('argmax_agrees_everywhere')}.",
@@ -200,11 +265,15 @@ def model_card(*, verify: dict, plots: dict, evaluate: dict, export: dict,
             "",
         ]
 
+    if downstream:
+        lines += ["## Downstream experiments on this model, including the negative ones", "",
+                  *[f"- {d}" for d in downstream], ""]
+
     lines += [
         "## Reproduction",
         "",
         "```bash",
-        "git checkout <commit recorded in the signed record>",
+        f"git checkout {commit or '<commit recorded in the signed record>'}",
         "bash research/launch/run_overnight.sh          # corpus, tokenizer, pilot, train",
         "bash research/launch/run_posttrain_eval.sh     # verify, evaluate, export, document",
         "```",
@@ -221,20 +290,19 @@ def model_card(*, verify: dict, plots: dict, evaluate: dict, export: dict,
 def experiment_report(*, run_dir: Path, verify: dict, plots: dict,
                       evaluate: dict, export: dict, generate: dict) -> str:
     ck = _g(verify, "checkpoint", default={})
-    cfg = _g(ck, "config", default={})
     summ = _g(plots, "summary", default={})
     ppl = _g(evaluate, "perplexity", default={})
 
     out = [
         "# Experiment report: first real-text pretraining run",
         "",
-        f"Run directory: `{run_dir}`",
+        f"Run: `{Path(run_dir).name}`",
         "",
         "## What was run",
         "",
         f"A {_g(ck, 'model', 'parameters'):,}-parameter decoder-only",
         "transformer trained on WikiText-103 for",
-        f"{_g(cfg, 'budget_tokens') or summ.get('final_tokens_seen'):,} tokens",
+        f"{summ.get('final_tokens_seen') or 0:,} tokens seen",
         f"over {summ.get('logged_steps')} logged steps.",
         "",
         "## Results",
@@ -269,8 +337,10 @@ def experiment_report(*, run_dir: Path, verify: dict, plots: dict,
         "   the budget was capped at 4 epochs to avoid heavy repetition.",
         "2. **One seed.** No variance estimate, so the final uptick in",
         "   validation loss cannot be separated from noise.",
-        "3. **Ephemeral signing key** unless a persistent one was configured:",
-        "   the record has integrity but no provenance.",
+        "3. **Signing key not listed.** This run's record was signed with a key",
+        "   created in the process and listed nowhere: it has integrity, and",
+        "   nothing shows who signed it. The stages now refuse to sign without a",
+        "   key listed beforehand.",
         "4. **Performance mode, not deterministic mode.** Bitwise reproduction",
         "   of the weights is not expected on different hardware.",
         "5. **Single corpus, single domain.** English Wikipedia prose only.",
