@@ -26,9 +26,11 @@ justified rather than a shrug.
 
 No external solver
 ------------------
-The DPLL implementation here is small enough to read, and
-`test_neurosym.py` checks it exhaustively against brute-force enumeration on
-every formula up to a size where enumeration is feasible. A solver whose
+The DPLL implementation here is small enough to read. `tests/
+test_neurosym_solver.py` checks it against a truth-table reference that
+shares no code with it -- exhaustively on every formula in two small families,
+and on seeded random 3-SAT up to 12 variables -- and `research/tests/
+test_neurosym.py` against `brute_force` below. A solver whose
 correctness rests on a test that only tries cases it already passes would be
 no better than the model it is checking.
 """
@@ -109,7 +111,14 @@ class Rule:
 
 @dataclass
 class NumericConstraint:
-    """`variable op value`, checked over the rationals, not by the SAT core."""
+    """`variable op value`, checked over the rationals, not by the SAT core.
+
+    `op` states the PERMITTED condition. A prohibition phrase is already
+    folded into it: `extract` turns "shall not exceed 50" into `<= 50` with
+    modality PROHIBITED. So a PROHIBITED numeric constraint is enforced
+    exactly like a MANDATORY one (see `enforced`); only RECOMMENDED and
+    OPTIONAL bounds are advisory.
+    """
 
     constraint_id: str
     variable: str
@@ -126,6 +135,11 @@ class NumericConstraint:
         "==": lambda a, b: a == b,
         "!=": lambda a, b: a != b,
     }
+
+    @property
+    def enforced(self) -> bool:
+        """True for a SHALL or SHALL NOT bound, false for SHOULD or MAY."""
+        return self.modality in (Modality.MANDATORY, Modality.PROHIBITED)
 
     def holds(self, value: float) -> bool:
         try:
@@ -202,8 +216,16 @@ def _unit_propagate(
 def solve(
     clauses: list[Clause], symbols: Iterable[str], assume: dict[str, bool] | None = None
 ) -> tuple[bool, dict[str, bool]]:
-    """DPLL. Returns (satisfiable, a satisfying assignment if any)."""
-    symbols = sorted(set(symbols))
+    """DPLL. Returns (satisfiable, a satisfying assignment if any).
+
+    Every symbol that occurs in `clauses` is branched on, whether or not the
+    caller listed it in `symbols`. Branching only on the listed symbols made
+    a formula over an unlisted symbol unsatisfiable by omission: with
+    `symbols=[]`, `a ∨ b` came back UNSAT, because the search ran out of
+    symbols to branch on while a clause was still open. `evaluate` always
+    passes the full set, so no verdict was affected; a direct caller was.
+    """
+    symbols = sorted(set(symbols) | {lit.name for c in clauses for lit in c.literals})
     assign = dict(assume or {})
 
     def rec(cl: list[Clause], a: dict[str, bool]) -> tuple[bool, dict[str, bool]]:
@@ -266,7 +288,7 @@ def _numeric_contradictions(cs: list[NumericConstraint]) -> list[str]:
     out = []
     by_var: dict[str, list[NumericConstraint]] = {}
     for c in cs:
-        if c.modality is Modality.MANDATORY:
+        if c.enforced:
             by_var.setdefault(c.variable, []).append(c)
     for var, group in by_var.items():
         lo, hi = -math.inf, math.inf
@@ -281,12 +303,19 @@ def _numeric_contradictions(cs: list[NumericConstraint]) -> list[str]:
                 hi, strict_hi = b, c.op == "<"
             elif b == hi and c.op == "<":
                 strict_hi = True
-        if lo > hi or (lo == hi and (strict_lo or strict_hi)):
+        # `!=` cannot empty an interval of the reals, except a single point.
+        excluded_point = lo == hi and any(c.op == "!=" and c.value == lo for c in group)
+        if lo > hi or (lo == hi and (strict_lo or strict_hi)) or excluded_point:
             out.append(
                 f"{var}: constraints {[f'{c.op}{c.value}' for c in group]} "
                 f"cannot be satisfied together (empty interval)"
             )
     return out
+
+
+def _head(rule: Rule) -> Literal:
+    """What a rule demands when it applies: its consequent, negated if prohibited."""
+    return -rule.consequent if rule.modality is Modality.PROHIBITED else rule.consequent
 
 
 def evaluate(spec: Spec) -> Reasoning:
@@ -326,7 +355,7 @@ def evaluate(spec: Spec) -> Reasoning:
     missing: list[str] = []
     for c in spec.numeric:
         if c.variable not in spec.measurements:
-            if c.modality is Modality.MANDATORY:
+            if c.enforced:
                 missing.append(f"{c.constraint_id}: no measurement for {c.variable!r}")
             continue
         if not c.holds(spec.measurements[c.variable]):
@@ -335,35 +364,36 @@ def evaluate(spec: Spec) -> Reasoning:
                 f"{spec.measurements[c.variable]} violates "
                 f"{c.op}{c.value}"
             )
-            (violated if c.modality is Modality.MANDATORY else advisory).append(msg)
+            (violated if c.enforced else advisory).append(msg)
     trace.append(f"numeric: {len(violated)} violated, {len(missing)} missing")
 
-    # Two mandatory rules with the same antecedent and opposing consequents
-    # contradict each other whenever that antecedent can hold. Satisfiability
-    # of the rules alone misses this, because the rules are vacuously
-    # satisfied by making every antecedent false.
+    # Two mandatory rules with opposing heads contradict each other whenever
+    # both of their antecedents hold. Satisfiability of the rules alone misses
+    # this, because the rules are vacuously satisfied by making every
+    # antecedent false.
+    #
+    # The antecedents need not be the same. "If p, x is required" and "if q,
+    # x is prohibited" with p and q both declared is the same situation as
+    # one antecedent and two opposing consequents: no configuration with
+    # these premises can comply, so no configuration is at fault, and the
+    # verdict is INDETERMINATE like every other self-contradiction. Comparing
+    # only identical antecedent sets reported this shape as NON_CONFORMANT.
+    def _holds(antecedent: tuple[Literal, ...]) -> bool:
+        return all(spec.facts.get(lit.name) == (not lit.negated) for lit in antecedent)
+
     for i, a in enumerate(spec.rules):
         for b in spec.rules[i + 1 :]:
             if a.modality not in (Modality.MANDATORY, Modality.PROHIBITED):
                 continue
             if b.modality not in (Modality.MANDATORY, Modality.PROHIBITED):
                 continue
-            if set(a.antecedent) != set(b.antecedent):
-                continue
-            ca = -a.consequent if a.modality is Modality.PROHIBITED else a.consequent
-            cb = -b.consequent if b.modality is Modality.PROHIBITED else b.consequent
-            if ca == -cb:
-                ante_holds = (
-                    all(spec.facts.get(lit.name, None) == (not lit.negated) for lit in a.antecedent)
-                    if a.antecedent
-                    else True
+            ca, cb = _head(a), _head(b)
+            if ca == -cb and _holds(a.antecedent) and _holds(b.antecedent):
+                contradictions.append(
+                    f"{a.rule_id} and {b.rule_id} require {ca} and {cb} "
+                    f"under premises that the declared facts both satisfy: "
+                    f"no configuration with these premises can satisfy both"
                 )
-                if ante_holds:
-                    contradictions.append(
-                        f"{a.rule_id} and {b.rule_id} require {ca} and {cb} "
-                        f"under the same premises: no configuration can "
-                        f"satisfy both"
-                    )
     if contradictions:
         return Reasoning(
             Verdict.INDETERMINATE,
@@ -408,6 +438,18 @@ def evaluate(spec: Spec) -> Reasoning:
         if r.modality not in (Modality.MANDATORY, Modality.PROHIBITED):
             continue
         goal = -r.consequent if r.modality is Modality.PROHIBITED else r.consequent
+        # DISCHARGED: the rule holds in every configuration consistent with
+        # the declared facts -- a premise is declared false, the consequent
+        # is declared to hold, or the condition can never hold (A ∧ ¬A) or
+        # contains the consequent (X → X). Formally, the declared facts with
+        # the whole condition and ¬goal are unsatisfiable. Only declared
+        # facts are used, never another rule, so no obligation counts as
+        # evidence. Checking this before the undeclared premises matters: a
+        # rule with a false premise used to be reported as undecided merely
+        # because ANOTHER of its premises was unknown.
+        violation = [Clause((lit,)) for lit in (*r.antecedent, -goal)]
+        if not solve(violation, spec.symbols(), assume=dict(spec.facts))[0]:
+            continue
         ante_unknown = [a.name for a in r.antecedent if a.name not in spec.facts]
         if ante_unknown:
             missing.append(
@@ -416,15 +458,27 @@ def evaluate(spec: Spec) -> Reasoning:
                 f"is discharged"
             )
             continue
-        if not all(spec.facts.get(a.name) == (not a.negated) for a in r.antecedent):
-            continue  # antecedent false: vacuously met
+        # Every premise is declared and none is false (that case was
+        # discharged above), so the rule applies.
         # The rule under test is excluded from the premises. Including it
         # would make every requirement entail itself -- the rule says X, so
         # X follows -- and the verdict would be CONFORMANT for any
         # requirement whatsoever, including ones nothing has established.
         # That was the second form of the same error: ambiguous cases scored
         # 0/4, every one a false conformant.
-        others = [c for other in spec.rules if other is not r for c in other.to_clauses()]
+        #
+        # For the same reason, no OTHER rule demanding the same thing is a
+        # premise either. A requirement stated twice -- the same SHALL in two
+        # sections, or under two different applicable conditions -- would
+        # otherwise establish itself: each copy is entailed by the other, and
+        # the verdict was CONFORMANT with the fact never declared. An
+        # obligation is not evidence that it has been met.
+        others = [
+            c
+            for other in spec.rules
+            if other is not r and _head(other) != goal
+            for c in other.to_clauses()
+        ]
         entailed = not solve([*others, Clause((-goal,))], spec.symbols(), assume=assumed)[0]
         if not entailed:
             refuted = not solve([*others, Clause((goal,))], spec.symbols(), assume=assumed)[0]
