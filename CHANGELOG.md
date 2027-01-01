@@ -29,6 +29,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Removed
 - References to a domain, email addresses, a GitHub organisation and a Discord server that the project does not have.
 
+### Fixed
+- `vidimus.neurosym` verdicts (symbolic solver only; the language-model arm is still a stub):
+  - A SHALL NOT numeric bound produced by `extract()` ("shall not exceed 50") was treated as advisory, so an exceeded bound was reported CONFORMANT. It is now enforced like a SHALL.
+  - A requirement stated twice no longer establishes itself: two copies of an undeclared SHALL were reported CONFORMANT; they are now INDETERMINATE.
+  - Requirements that conflict under different conditions that both hold are reported as a contradiction (INDETERMINATE), like the same-condition case, instead of NON_CONFORMANT.
+  - `== v` together with `!= v` is detected as an empty interval.
+  - A rule already discharged by the declared facts (a false premise, a declared consequent, an impossible or self-implying condition) is no longer reported as undecided when another of its premises is undeclared.
+  - `solve()` branches on every symbol in the clauses, not only on the symbols passed to it; a formula over an unlisted symbol was reported unsatisfiable. `evaluate()` was not affected.
+- The solver is checked in `tests/` against an independent truth-table reference (exhaustive small formulas, seeded random 3-SAT up to 12 variables), and 43 more hand-written cases are tested. The original 30 benchmark cases are unchanged and still pass.
+
 ## [0.1.0a4] — 2026-12-21
 
 First release published to PyPI, under the distribution name `vidimus-audit`.
