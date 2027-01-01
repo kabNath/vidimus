@@ -627,8 +627,9 @@ def cmd_train(args) -> int:
     from research.pretrain.trainer import (TokenStream, TrainState,
                                            load_checkpoint, save_checkpoint,
                                            train)
-    from vidimus.audit.keys import generate_keypair
+    from research.adapt.pipeline import ensure_signing_key
 
+    kp, _ = ensure_signing_key()      # before any GPU time: a key made during the run identifies nobody
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     vocab = tok["vocab_size"]
     train_tokens = int(tok["train_tokens"])
@@ -700,7 +701,6 @@ def cmd_train(args) -> int:
     backend = {"mode": "performance", "deterministic_algorithms": False,
                "note": "the overnight run is performance mode; reproducibility "
                        "was verified separately by the pilot's gate 4"}
-    kp = generate_keypair()
     deadline = time.time() + args.max_hours * 3600
 
     with attested_pretraining_run(

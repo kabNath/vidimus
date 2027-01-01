@@ -25,9 +25,9 @@
 #   AIB_RUN_DIR=/path/to/runs/<stamp>     default: the newest run
 #   AIB_TRUSTED_KEYS=/path/trusted-keys.json
 #   AIB_CHECKPOINT_SHA256=<hex>           fails the stage on a mismatch
-#   VIDIMUS_SIGNING_KEY_PEM=/path/key.pem persistent key, so the post-training
-#                                         record has provenance and not only
-#                                         integrity
+#   AIB_SIGNING_KEY_FILE=/path/key.pem    REQUIRED: a key already listed in
+#                                         $AIB_WORK/trusted-keys.json. None is
+#                                         ever created
 
 set -euo pipefail
 

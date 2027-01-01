@@ -31,8 +31,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from research.adapt.pipeline import (ANSWER_PREFIX, WORK, ensure_signing_key,
-                                     load_base, log, sign_payload,
-                                     write_trusted_keys)
+                                     load_base, log, sign_payload)
 from research.interp.ablation import ablation_sweep
 from research.interp.patching import patching_sweep
 from research.interp.probes import probe_sweep
@@ -230,7 +229,6 @@ def cmd_attest(args) -> int:
     nothing about whether any finding is correct."""
     out = Path(args.out)
     kp, manifest = ensure_signing_key()
-    anchor = write_trusted_keys(manifest, WORK / "trusted-keys.json")
     digests = {}
     for name in ("b7_probe", "b7_ablation", "b7_patching"):
         f = out / f"{name}.json"
@@ -243,9 +241,8 @@ def cmd_attest(args) -> int:
         "schema": "vidimus.interpretability-run.v1",
         "base_run": str(args.base_run),
         "receipt_digests": digests,
-        "key_registered_at": str(anchor),
-        "attests": ["these receipts are the ones this run produced",
-                    "the signing key was registered before this record"],
+        "signing_key": manifest,
+        "attests": ["these receipts are the ones this run produced"],
         "does_not_attest": [
             "that a decodable property is used by the model",
             "that any component's measured effect generalises beyond the "
@@ -306,6 +303,8 @@ def main() -> int:
     if needs_data and not args.data_dir:
         ap.error("--data-dir is required for probe, ablate and patch: the run "
                  "must use the base run's own tokenizer")
+    if "attest" in stages:
+        ensure_signing_key()      # before the compute stages, not after them
     for s in stages:
         rc = STAGES[s](args)
         if rc != 0:
