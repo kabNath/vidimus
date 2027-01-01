@@ -40,6 +40,7 @@ import json
 import math
 import os
 import time
+import zlib
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -84,9 +85,14 @@ class TokenStream:
     def _shuffled_order(self, epoch: int) -> np.ndarray:
         # Derived from (seed, split, epoch), so the order is reproducible from
         # the checkpoint alone and differs between train and validation.
+        # crc32, not hash(): Python randomises str hashes per process
+        # (PYTHONHASHSEED), so hash(split) gave every process its own order. A
+        # run resumed in a new process re-read some windows and skipped others
+        # while its position said otherwise, and two evaluations with the same
+        # seed in two processes read different validation windows.
         ss = np.random.SeedSequence(
             entropy=self.seed,
-            spawn_key=(abs(hash(self.split)) % (2**32), epoch))
+            spawn_key=(zlib.crc32(self.split.encode("utf-8")), epoch))
         return np.random.default_rng(ss).permutation(self.n_windows)
 
     def next_batch(self, device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
@@ -277,8 +283,15 @@ def train(*, model, optimizer, train_stream: TokenStream,
           out_dir: Path, config: dict, backend: dict,
           state: TrainState | None = None,
           autocast_dtype: torch.dtype | None = None,
-          log: list | None = None) -> tuple[TrainState, list]:
-    """Run to total_steps. Returns the final state and the metric log."""
+          log: list | None = None,
+          schedule_steps: int | None = None) -> tuple[TrainState, list]:
+    """Run to total_steps. Returns the final state and the metric log.
+
+    schedule_steps is the horizon of the learning-rate schedule (default: total_steps). A caller that trains in chunks
+    (stopping at total_steps = the chunk's end, then calling again) must pass the run's full length here: otherwise the
+    cosine restarts at every chunk. That happened to the 21 Dec 2026 pretraining run (chunks of 200 steps): its learning
+    rate sat at the minimum for most of the run.
+    """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     state = state or TrainState()
@@ -287,7 +300,7 @@ def train(*, model, optimizer, train_stream: TokenStream,
     t0 = time.perf_counter()
 
     while state.step < total_steps:
-        lr = lr_at(state.step, total_steps, lr_peak, warmup_steps, lr_min_ratio)
+        lr = lr_at(state.step, schedule_steps or total_steps, lr_peak, warmup_steps, lr_min_ratio)
         for group in optimizer.param_groups:
             group["lr"] = lr
 

@@ -381,3 +381,44 @@ def test_no_unsafe_torch_load_remains_in_the_tree():
                         and kw.value.value is False):
                     offenders.append(f"{f.relative_to(root)}:{node.lineno}")
     assert offenders == [], f"unsafe checkpoint loads remain at {offenders}"
+
+
+# ---------------------------------------------------------------------------
+# Training in chunks follows the same schedule (the 21 Dec 2026 pretraining defect)
+# ---------------------------------------------------------------------------
+def _lrs(log):
+    return [round(r["lr"], 12) for r in log if "lr" in r]
+
+
+def _chunked(token_file, out_dir, steps, chunk, schedule_steps):
+    model, opt, stream, state, lrs = TinyLM(), None, None, None, []
+    opt = torch.optim.AdamW(model.parameters(), lr=1e-3)
+    stream = _fresh(token_file, "train")
+    val = _fresh(token_file, "val")
+    while (state.step if state else 0) < steps:
+        start = state.step if state else 0
+        state, log = train(model=model, optimizer=opt, train_stream=stream, val_stream=val, device=torch.device("cpu"),
+                           total_steps=start + min(chunk, steps - start), grad_accum=1, lr_peak=1e-3, warmup_steps=2,
+                           lr_min_ratio=0.1, grad_clip=1.0, eval_every=10**6, eval_batches=1, checkpoint_every=10**6,
+                           out_dir=out_dir, config={"t": 1}, backend={"mode": "perf"}, state=state,
+                           schedule_steps=schedule_steps)
+        lrs += _lrs(log)
+    return lrs
+
+
+def test_chunked_training_follows_the_whole_run_schedule(token_file, tmp_path):
+    steps = 24
+    whole = _chunked(token_file, tmp_path / "a", steps, chunk=steps, schedule_steps=steps)
+    chunked = _chunked(token_file, tmp_path / "b", steps, chunk=5, schedule_steps=steps)
+    assert chunked == whole
+    assert whole == [round(lr_at(s, steps, 1e-3, 2, 0.1), 12) for s in range(steps)]
+
+
+def test_without_the_horizon_chunks_restart_the_schedule(token_file, tmp_path):
+    # What the 21 Dec pipeline did: each chunk's end was the schedule horizon, so the rate fell to the floor at every
+    # chunk's end and jumped back up after it. Kept as a test so the failure mode stays visible.
+    steps = 24
+    chunked = _chunked(token_file, tmp_path / "c", steps, chunk=5, schedule_steps=None)
+    whole = [round(lr_at(s, steps, 1e-3, 2, 0.1), 12) for s in range(steps)]
+    assert chunked != whole
+    assert chunked[9] < chunked[10]          # a restart: the rate rises after a chunk boundary
