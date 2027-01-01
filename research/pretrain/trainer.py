@@ -40,6 +40,7 @@ import json
 import math
 import os
 import time
+import zlib
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -84,9 +85,14 @@ class TokenStream:
     def _shuffled_order(self, epoch: int) -> np.ndarray:
         # Derived from (seed, split, epoch), so the order is reproducible from
         # the checkpoint alone and differs between train and validation.
+        # crc32, not hash(): Python randomises str hashes per process
+        # (PYTHONHASHSEED), so hash(split) gave every process its own order. A
+        # run resumed in a new process re-read some windows and skipped others
+        # while its position said otherwise, and two evaluations with the same
+        # seed in two processes read different validation windows.
         ss = np.random.SeedSequence(
             entropy=self.seed,
-            spawn_key=(abs(hash(self.split)) % (2**32), epoch))
+            spawn_key=(zlib.crc32(self.split.encode("utf-8")), epoch))
         return np.random.default_rng(ss).permutation(self.n_windows)
 
     def next_batch(self, device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
