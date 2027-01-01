@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 from research.posttrain.cards import LICENCE_NOTE, WIKITEXT_REVISION, model_card
+from research.posttrain.pipeline import UNSIGNED_VERDICT
 
 NOT_AUTHORISED = """NOT AUTHORISED FOR PUBLICATION
 
@@ -110,7 +111,8 @@ def build(*, run_dir: Path, work: Path, out: Path, licence_text: Path, downstrea
     export = post / "hf_export"
     receipts = {n: json.loads((post / f"{n}.json").read_text()) for n in
                 ("verify", "plots", "evaluate", "export", "generate")}
-    record = json.loads((run_dir / "record.signed.json").read_text())
+    unsigned = receipts["verify"].get("provenance", {}).get("verdict") == UNSIGNED_VERDICT
+    record = _ladder_record(run_dir) if unsigned else json.loads((run_dir / "record.signed.json").read_text())
     context = json.loads((export / "config.json").read_text())["n_positions"]
 
     if export_check is not None:
@@ -138,7 +140,7 @@ def build(*, run_dir: Path, work: Path, out: Path, licence_text: Path, downstrea
 
     card = model_card(verify=receipts["verify"], plots=receipts["plots"], evaluate=receipts["evaluate"],
                       export=receipts["export"], generate=receipts["generate"], record=record,
-                      downstream=downstream)
+                      downstream=downstream, reproduction=record.get("reproduction"))
     write("README.md", card)
     write("NOT_AUTHORISED_FOR_PUBLICATION.txt", NOT_AUTHORISED)
     write("LICENSE.proposed-CC-BY-SA-4.0.txt",
@@ -188,33 +190,46 @@ def build(*, run_dir: Path, work: Path, out: Path, licence_text: Path, downstrea
         "# Reproducing this model", "",
         f"- Code: `kabNath/vidimus`, commit `{record['git']['commit']}` (branch `{record['git']['branch']}` at the time,",
         f"  working tree clean: {not record['git']['dirty']}).",
+        *record.get("code_notes", []),
         f"- Data: `Salesforce/wikitext`, `wikitext-103-raw-v1`, revision `{WIKITEXT_REVISION}`.",
         f"- Tokenizer: sha256 `{receipts['evaluate']['tokenizer']['sha256']}`, trained on the train split only.",
         f"- Hardware of the run: {record['environment'].get('device_name')}, torch {record['environment'].get('torch')},",
         f"  Python {record['environment'].get('python')}. Training took {record['metrics']['wall_hours']} h.",
-        f"- Tokens seen: {record['metrics']['tokens_seen']:,} in {record['metrics']['steps_completed']:,} steps, seed recorded in the signed record.",
+        f"- Tokens seen: {record['metrics']['tokens_seen']:,} in {record['metrics']['steps_completed']:,} steps, "
+        + ("seed recorded in the run receipt." if unsigned else "seed recorded in the signed record."),
         "", "```bash",
-        f"git checkout {record['git']['commit']}",
-        "bash research/launch/run_overnight.sh          # corpus, tokenizer, pilot, train",
-        "bash research/launch/run_posttrain_eval.sh     # verify, evaluate, export, document",
+        *(record.get("reproduction") or [
+            f"git checkout {record['git']['commit']}",
+            "bash research/launch/run_overnight.sh          # corpus, tokenizer, pilot, train",
+            "bash research/launch/run_posttrain_eval.sh     # verify, evaluate, export, document"]),
         "```", "",
         "**What to expect.** The run used performance mode, not deterministic mode, and non-determinism of order 1e-4 in",
         "loss was measured on this hardware. Identical weights are not expected; the test perplexity should come out close",
         "to the recorded one, and no tolerance for \"close\" was fixed in advance.",
         "",
-        "The signing stages of that commit create a new key on each run. Do not use them to attest a reproduction:",
-        "use a later commit, which signs only with a key listed beforehand.",
-        "", "## Environment of the training run (`pip freeze`, taken just before it)", "", "```", env.rstrip(), "```",
-        "", "Post-training evaluation and the export ran later in the same environment with `transformers` 4.57.6,",
-        "`safetensors` 0.8.0 and `tokenizers` 0.22.2 added or upgraded.", ""]))
+        *([] if unsigned else [
+            "The signing stages of that commit create a new key on each run. Do not use them to attest a reproduction:",
+            "use a later commit, which signs only with a key listed beforehand."]),
+        *(["", "## Environment", "",
+            "The ladder receipt records no environment. The newest `pip freeze` on record before the run is"
+            f" `{freeze.name if freeze else 'none'}`; packages may have changed between that freeze and the run, so it is",
+            "shown as the best available evidence, not as the run's environment.", "", "```", env.rstrip(), "```", ""]
+          if unsigned else
+          ["", "## Environment of the training run (`pip freeze`, taken just before it)", "", "```", env.rstrip(), "```",
+           "", "Post-training evaluation and the export ran later in the same environment with `transformers` 4.57.6,",
+           "`safetensors` 0.8.0 and `tokenizers` 0.22.2 added or upgraded.", ""])]))
 
     write("PROVENANCE.md", "\n".join([
         "# Provenance status", "",
         "Three properties, kept apart:", "",
         "| property | status |", "|---|---|",
-        "| integrity | the pretraining and post-training records are intact (hash and signature verify) |",
-        "| signer identity | **not established**: both were signed with keys created in the process and listed nowhere |",
-        "| time | **declared only**: no third party vouches for any date |", "",
+        *(["| integrity | the checkpoint matches the SHA-256 recorded in the run receipt; **no record was signed** |",
+            "| signer identity | **none**: nothing was signed (decision D11 pending), nothing attributes these weights to anyone |",
+            "| time | **declared only**: the dates are those of the run receipt; no third party vouches for any date |"]
+          if unsigned else
+          ["| integrity | the pretraining and post-training records are intact (hash and signature verify) |",
+           "| signer identity | **not established**: both were signed with keys created in the process and listed nowhere |",
+           "| time | **declared only**: no third party vouches for any date |"]), "",
         _statement_text(statement), ""]))
 
     for p in sorted(out.iterdir()):
@@ -222,6 +237,26 @@ def build(*, run_dir: Path, work: Path, out: Path, licence_text: Path, downstrea
     (out / "SHA256SUMS").write_text("".join(f"{h}  {n}\n" for n, h in files.items()))
     return {"out": out.name, "files": files, "articles": len(titles), "title_rows": title_rows,
             "made_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+
+
+def _ladder_record(run_dir: Path) -> dict:
+    """The fields of a signed record that the package needs, taken from the unsigned receipt of a B2 ladder run."""
+    r = json.loads((run_dir / "receipt.json").read_text())
+    plan, code = r["plan"], r["plan"]["code"]
+    return {
+        "git": {"commit": code["commit"], "branch": "exp/b2-controlled-ladder", "dirty": code["dirty"]},
+        "code_notes": [
+            f"  `research/launch/ladder.py` at that commit has SHA-256 `{code['ladder_py_sha256']}` (recorded by the run).",
+            "  The commit id is the one before DCO sign-off; signing rewrites ids, so after integration find the commit",
+            "  whose `research/launch/ladder.py` has that SHA-256."],
+        "environment": {"device_name": "not recorded by the ladder receipt", "torch": "not recorded", "python": "not recorded"},
+        "metrics": {k: r[k] for k in ("wall_hours", "tokens_seen", "steps_completed")},
+        "started_at": plan["started_utc"].replace("Z", "+00:00"),
+        "reproduction": [
+            f"git checkout {code['commit']}   # or its signed-off successor, see above",
+            f"python -m research.launch.ladder run {plan['rung']} {plan['seed']} --anchor-rerun",
+            "bash research/launch/run_posttrain_eval.sh     # verify (--allow-unsigned), evaluate, export, document"],
+    }
 
 
 def _export_check_text(receipt: dict | None) -> str:
