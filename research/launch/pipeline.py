@@ -722,7 +722,7 @@ def cmd_train(args) -> int:
             chunk = min(args.checkpoint_every, total_steps - state.step)
             state, _ = train(
                 model=model, optimizer=opt, train_stream=tr, val_stream=va,
-                device=dev, total_steps=state.step + chunk,
+                device=dev, total_steps=state.step + chunk, schedule_steps=total_steps,
                 grad_accum=args.grad_accum, lr_peak=6e-4,
                 warmup_steps=max(1, total_steps // 100), lr_min_ratio=0.1,
                 grad_clip=1.0, eval_every=args.eval_every, eval_batches=20,

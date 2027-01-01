@@ -283,8 +283,15 @@ def train(*, model, optimizer, train_stream: TokenStream,
           out_dir: Path, config: dict, backend: dict,
           state: TrainState | None = None,
           autocast_dtype: torch.dtype | None = None,
-          log: list | None = None) -> tuple[TrainState, list]:
-    """Run to total_steps. Returns the final state and the metric log."""
+          log: list | None = None,
+          schedule_steps: int | None = None) -> tuple[TrainState, list]:
+    """Run to total_steps. Returns the final state and the metric log.
+
+    schedule_steps is the horizon of the learning-rate schedule (default: total_steps). A caller that trains in chunks
+    (stopping at total_steps = the chunk's end, then calling again) must pass the run's full length here: otherwise the
+    cosine restarts at every chunk. That happened to the 21 Dec 2026 pretraining run (chunks of 200 steps): its learning
+    rate sat at the minimum for most of the run.
+    """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     state = state or TrainState()
@@ -293,7 +300,7 @@ def train(*, model, optimizer, train_stream: TokenStream,
     t0 = time.perf_counter()
 
     while state.step < total_steps:
-        lr = lr_at(state.step, total_steps, lr_peak, warmup_steps, lr_min_ratio)
+        lr = lr_at(state.step, schedule_steps or total_steps, lr_peak, warmup_steps, lr_min_ratio)
         for group in optimizer.param_groups:
             group["lr"] = lr
 
